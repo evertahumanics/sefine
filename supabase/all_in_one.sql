@@ -2032,3 +2032,47 @@ drop policy if exists "pwac no read" on public.platform_wa_config;
 create policy "pwac no read" on public.platform_wa_config for select using (false);
 drop policy if exists "pwac no write" on public.platform_wa_config;
 create policy "pwac no write" on public.platform_wa_config for insert with check (false);
+
+-- =========================================================================
+-- 0015_passcode.sql — app-lock PIN (6 digit) per profile
+-- =========================================================================
+alter table public.profiles
+  add column if not exists passcode_hash text,
+  add column if not exists passcode_reset_at timestamptz;
+
+create or replace function public.set_passcode(p_passcode text)
+returns void language plpgsql security definer set search_path = public, extensions as $$
+declare v_uid uuid := auth.uid();
+begin
+  if v_uid is null then raise exception 'Wajib login'; end if;
+  if p_passcode is null or p_passcode = '' then
+    update public.profiles set passcode_hash = null, passcode_reset_at = null where id = v_uid;
+  elsif p_passcode !~ '^\d{6}$' then
+    raise exception 'PIN harus 6 digit angka';
+  else
+    update public.profiles
+      set passcode_hash = crypt(p_passcode, gen_salt('bf', 8)), passcode_reset_at = null
+      where id = v_uid;
+  end if;
+end; $$;
+
+create or replace function public.verify_passcode(p_passcode text) returns boolean
+language sql security definer set search_path = public, extensions as $$
+  select coalesce(
+    (select passcode_hash is not null
+            and crypt(p_passcode, passcode_hash) = passcode_hash
+     from public.profiles where id = auth.uid()),
+    false
+  );
+$$;
+
+create or replace function public.request_passcode_reset() returns void
+language plpgsql security definer set search_path = public, extensions as $$
+begin
+  if auth.uid() is null then raise exception 'Wajib login'; end if;
+  update public.profiles set passcode_reset_at = now() where id = auth.uid();
+end; $$;
+
+grant execute on function public.set_passcode(text) to authenticated;
+grant execute on function public.verify_passcode(text) to authenticated;
+grant execute on function public.request_passcode_reset() to authenticated;

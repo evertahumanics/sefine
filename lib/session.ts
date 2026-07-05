@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 
 import { createClient } from "@/utils/supabase/server";
@@ -25,7 +26,30 @@ export type SessionContext = {
   activeOrgId: string | null;
   memberships: Membership[];
   isSuperAdmin: boolean;
+  /** Whether the user has an app-lock passcode set (profile.passcode_hash). */
+  hasPasscode: boolean;
+  /**
+   * True when a passcode reset was requested (passcode_reset_at) within the
+   * last 10 minutes AND the user hasn't re-confirmed it since. A fresh sign-in
+   * during this window authorises clearing the PIN — see consumePasscodeReset.
+   */
+  passcodeResetPending: boolean;
 };
+
+/** Recovery window for "forgot passcode" (request → fresh sign-in → clear). */
+const PASSCODE_RESET_WINDOW_MS = 10 * 60 * 1000;
+
+/** Derive passcode flags from a profile row. */
+function passcodeFlags(profile: Record<string, unknown> | null) {
+  const hasPasscode = Boolean(profile?.passcode_hash);
+  const resetAt = profile?.passcode_reset_at;
+  const resetMs = resetAt ? Date.parse(String(resetAt)) : NaN;
+  const passcodeResetPending =
+    hasPasscode &&
+    Number.isFinite(resetMs) &&
+    Date.now() - resetMs < PASSCODE_RESET_WINDOW_MS;
+  return { hasPasscode, passcodeResetPending };
+}
 
 /**
  * Resolves the current user, their profile, memberships, and active org.
@@ -51,6 +75,8 @@ export const getSessionContext = cache(async (): Promise<SessionContext> => {
       activeOrgId: null,
       memberships: [],
       isSuperAdmin: false,
+      hasPasscode: false,
+      passcodeResetPending: false,
     };
   }
 
@@ -73,6 +99,7 @@ export const getSessionContext = cache(async (): Promise<SessionContext> => {
       activeOrgId: null,
       memberships: [],
       isSuperAdmin: Boolean(profile?.is_super_admin),
+      ...passcodeFlags(profile),
     };
   }
 
@@ -89,6 +116,7 @@ export const getSessionContext = cache(async (): Promise<SessionContext> => {
     activeOrgId,
     memberships: list,
     isSuperAdmin: Boolean(profile?.is_super_admin),
+    ...passcodeFlags(profile),
   };
 });
 
@@ -108,4 +136,30 @@ export async function requireActiveOrg(): Promise<SessionContext> {
 
 export function activeMembership(ctx: SessionContext): Membership | undefined {
   return ctx.memberships.find((m) => m.organization_id === ctx.activeOrgId);
+}
+
+/**
+ * If a passcode reset was requested within the recovery window, clear the PIN
+ * (a fresh sign-in proves email ownership) and return an updated context with
+ * hasPasscode=false. No-op otherwise. Call once at the (app) layout entry.
+ */
+export async function consumePasscodeReset(
+  ctx: SessionContext,
+): Promise<SessionContext> {
+  if (!ctx.userId || !ctx.passcodeResetPending) return ctx;
+  const supabase = await createClient();
+  await supabase.rpc("set_passcode", { p_passcode: null });
+  // Flash a one-time cookie so the client can toast that the PIN was cleared.
+  try {
+    const c = await cookies();
+    c.set("sefine_passcode_reset", "1", {
+      path: "/",
+      maxAge: 120,
+      httpOnly: false,
+      sameSite: "lax",
+    });
+  } catch {
+    // cookies() unavailable in this context — non-fatal.
+  }
+  return { ...ctx, hasPasscode: false, passcodeResetPending: false };
 }

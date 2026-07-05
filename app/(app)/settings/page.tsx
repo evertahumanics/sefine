@@ -4,6 +4,7 @@ import {
   Building2Icon,
   ChevronRightIcon,
   CoinsIcon,
+  LockIcon,
   LogOutIcon,
   PaletteIcon,
   TagIcon,
@@ -56,6 +57,12 @@ const menu: MenuItem[] = [
     label: "WhatsApp & AI",
     desc: "Asisten chat & provider AI",
     icon: BotIcon,
+  },
+  {
+    href: "/settings/security",
+    label: "Keamanan",
+    desc: "Passcode untuk membuka app",
+    icon: LockIcon,
   },
   {
     href: "/settings/appearance",

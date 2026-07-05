@@ -289,6 +289,22 @@
   }
 }
 
+/* Wrong-PIN shake on the app lock screen. */
+@keyframes sefine-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20%,
+  60% {
+    transform: translateX(-6px);
+  }
+  40%,
+  80% {
+    transform: translateX(6px);
+  }
+}
+
 /* Respect users who prefer reduced motion: freeze the animated background
    blobs and collapse transitions. Also a battery/thermal win on mobile. */
 @media (prefers-reduced-motion: reduce) {

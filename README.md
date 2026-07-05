@@ -11,6 +11,7 @@ Web app **mobile-first** untuk mencatat keuangan pribadi & rumah tangga. Buat **
 - Organisasi + undang anggota (kode undangan / email), ganti organisasi aktif.
 - RBAC: **owner / admin / member / viewer** (konfigurabel); plus **super admin** platform.
 - Keamanan: semua data org-scoped via **RLS** + RPC *security definer*.
+- **Passcode (kunci app)**: PIN 6 digit untuk membuka app saat pertama dibuka — hash tersimpan per akun (sync antar perangkat), atur/ubah/hapus di Pengaturan → Keamanan. Lupa PIN → "Lupa passcode" → keluar lalu masuk lagi untuk reset.
 
 **Pencatatan keuangan**
 - Rekening (kas/bank/e-wallet/kredit/investasi), kategori (seed otomatis + akun default per kategori).
@@ -50,7 +51,7 @@ lib/            # rbac, session, format, env
 utils/supabase/ # server.ts, client.ts, middleware.ts
 proxy.ts        # Next 16 (middleware → proxy)
 supabase/
-  migrations/   # 0001_init_core … 0014_wa_provider
+  migrations/   # 0001_init_core … 0015_passcode
   all_in_one.sql# gabungan seluruh migrasi (tempel sekali)
   functions/    # whatsapp-webhook, wa-test, ai-chat, ai-test, _shared (modular, untuk CLI)
   dashboard/    # ai-test.ts, ai-chat.ts (self-contained, untuk deploy via Dashboard web)

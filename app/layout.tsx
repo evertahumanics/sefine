@@ -5,6 +5,7 @@ import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AppBackground } from "@/components/shell/app-background";
 import { RegisterSW } from "@/components/pwa/register-sw";
+import { ForceUpdate } from "@/components/pwa/force-update";
 import { Toaster } from "@/components/ui/sonner";
 
 const geistSans = Geist({
@@ -71,6 +72,7 @@ export default function RootLayout({
           <AppBackground />
           {children}
           <RegisterSW />
+          <ForceUpdate />
           <Toaster position="top-center" />
         </ThemeProvider>
       </body>

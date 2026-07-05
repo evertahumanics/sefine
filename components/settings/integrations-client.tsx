@@ -100,24 +100,21 @@ function WhatsappSection({
   const [, start] = useTransition();
   const [phone, setPhone] = React.useState("");
   const [code, setCode] = React.useState("");
-  const [devCode, setDevCode] = React.useState<string | null>(null);
   const verified = wa?.status === "verified";
 
   async function sendCode() {
     if (!phone.trim()) return toast.error("Masukkan nomor WhatsApp.");
-    const res = await requestWaVerification(phone);
-    if (res?.error) return toast.error(res.error);
-    if (res.code) {
-      setDevCode(res.code);
-      toast.info(`Kode verifikasi (dev): ${res.code}`);
-    } else toast.success("Kode dikirim via WhatsApp.");
+    start(async () => {
+      const res = await requestWaVerification(phone);
+      if (res?.error) toast.error(res.error);
+      else toast.success("Kode verifikasi dikirim via WhatsApp.");
+    });
   }
   async function doVerify() {
     const res = await verifyWa(phone, code);
     if (res?.error) return toast.error(res.error);
     if (res.verified) {
       toast.success("WhatsApp terhubung!");
-      setDevCode(null);
     } else toast.error("Kode salah atau kedaluwarsa.");
   }
 
@@ -156,17 +153,11 @@ function WhatsappSection({
             <Button
               variant="outline"
               size="lg"
-              onClick={() => start(async () => { await sendCode(); })}
+              onClick={sendCode}
             >
               Kirim kode
             </Button>
           </div>
-          {devCode && (
-            <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
-              Kode (dev):{" "}
-              <span className="font-mono font-medium text-foreground">{devCode}</span>
-            </p>
-          )}
           <div className="flex gap-2">
             <Input
               inputMode="numeric"

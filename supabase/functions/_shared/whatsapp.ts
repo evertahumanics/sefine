@@ -150,12 +150,17 @@ export const fonnteWaProvider: WaProvider = {
       return false;
     }
     try {
-      // countryCode "62": target is already 62… so Fonnte leaves it untouched.
-      const form = new URLSearchParams({ target: to, message: body, countryCode: "62" });
+      // Fonnte expects multipart/form-data (per docs). FormData makes fetch set
+      // the Content-Type automatically — a plain string body with no Content-Type
+      // is rejected as "invalid/empty body value".
+      const form = new FormData();
+      form.append("target", to);
+      form.append("message", body);
+      form.append("countryCode", "62"); // target is already 62… → left untouched
       const res = await fetch("https://api.fonnte.com/send", {
         method: "POST",
         headers: { Authorization: token }, // no "Bearer" per Fonnte docs
-        body: form.toString(),
+        body: form,
       });
       if (!res.ok) {
         console.error("fonnte.send failed", res.status, await res.text());

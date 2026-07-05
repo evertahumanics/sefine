@@ -39,8 +39,9 @@ export async function setAiProviderConfig(
   return { ok: true };
 }
 
-// Dev convenience: returns the OTP code so the UI can display it.
-// In production the code is delivered via WhatsApp by the Edge Function.
+// Generates a code, stores it against the caller, and delivers it via WhatsApp
+// through the platform provider (wa-send-otp Edge Function). The code is never
+// returned to the browser.
 export async function requestWaVerification(phone: string): Promise<Result> {
   await requireUser();
   const supabase = await createClient();
@@ -48,7 +49,14 @@ export async function requestWaVerification(phone: string): Promise<Result> {
     p_phone: phone,
   });
   if (error) return { error: friendly(error.message) };
-  return { code: (data as string) ?? undefined };
+  const code = (data as string) ?? "";
+  const { data: { session } } = await supabase.auth.getSession();
+  const { error: sendErr } = await supabase.functions.invoke("wa-send-otp", {
+    body: { to: phone, code },
+    headers: session ? { Authorization: `Bearer ${session.access_token}` } : undefined,
+  });
+  if (sendErr) return { error: "Gagal mengirim kode via WhatsApp. Coba lagi." };
+  return { ok: true };
 }
 
 export async function verifyWa(phone: string, code: string): Promise<Result> {
