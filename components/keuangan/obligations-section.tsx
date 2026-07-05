@@ -18,6 +18,12 @@ import { GlassCard } from "@/components/glass/glass-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AddObligationSheet } from "@/components/keuangan/add-obligation-sheet";
 import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import {
   deleteBill,
   deleteInstallment,
   deleteLoan,
@@ -25,7 +31,7 @@ import {
   payInstallment,
   setLoanStatus,
 } from "@/app/actions/recurring";
-import { formatCurrency, formatRelativeDay } from "@/lib/format";
+import { formatCurrency, formatDate, formatRelativeDay } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Obligation } from "@/components/keuangan/keuangan-client";
 
@@ -182,6 +188,7 @@ function ObligationCard({
   canManage: boolean;
 }) {
   const [pending, start] = useTransition();
+  const [detailOpen, setDetailOpen] = React.useState(false);
   const Icon = KIND_ICON[o.kind];
   const status = dueStatus(o.date, o.isPaid);
   const d = o.date ? new Date(o.date + "T00:00:00") : null;
@@ -228,7 +235,11 @@ function ObligationCard({
 
   return (
     <GlassCard variant="subtle" className="p-3">
-      <div className="flex items-center gap-3">
+      <button
+        type="button"
+        onClick={() => setDetailOpen(true)}
+        className="flex w-full cursor-pointer items-center gap-3 rounded-lg text-left transition hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50"
+      >
         {o.kind === "loan" ? (
           <span
             className={cn(
@@ -288,7 +299,7 @@ function ObligationCard({
             </Badge>
           )}
         </div>
-      </div>
+      </button>
 
       <div className="mt-2 flex gap-2">
         {!o.isPaid && canPay && (
@@ -317,6 +328,123 @@ function ObligationCard({
           />
         )}
       </div>
+
+      <ObligationDetailSheet
+        o={o}
+        currency={currency}
+        open={detailOpen}
+        onOpenChange={setDetailOpen}
+      />
     </GlassCard>
+  );
+}
+
+function ObligationDetailSheet({
+  o,
+  currency,
+  open,
+  onOpenChange,
+}: {
+  o: Obligation;
+  currency: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const status = dueStatus(o.date, o.isPaid);
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="bottom"
+        className="glass-strong inset-x-0 mx-auto max-h-[92dvh] max-w-md overflow-y-auto rounded-b-none rounded-t-3xl p-0"
+      >
+        <SheetHeader className="px-5 pt-5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="secondary" className="text-[0.6rem]">
+              {KIND_LABEL[o.kind]}
+            </Badge>
+            {o.kind === "loan" && (
+              <Badge variant={o.isLent ? "default" : "secondary"} className="text-[0.6rem]">
+                {o.isLent ? "Meminjamkan" : "Dipinjam"}
+              </Badge>
+            )}
+            {o.isPaid && (
+              <Badge className="bg-emerald-500/15 text-[0.6rem] text-emerald-600 dark:text-emerald-400">
+                Lunas
+              </Badge>
+            )}
+          </div>
+          <SheetTitle className="text-lg">{o.name}</SheetTitle>
+        </SheetHeader>
+
+        <div className="px-5 pb-8 pt-2">
+          <p className="text-xs text-muted-foreground">
+            {o.kind === "loan"
+              ? o.isLent
+                ? "Nilai piutang"
+                : "Nilai utang"
+              : "Jumlah"}
+          </p>
+          <p className="font-heading text-3xl font-semibold tabular-nums">
+            {formatCurrency(o.amount, o.currency || currency)}
+          </p>
+          {!o.isPaid && o.date && (
+            <Badge
+              variant="secondary"
+              className={cn(
+                "mt-2 text-[0.6rem]",
+                status.tone === "rose" && "bg-rose-500/15 text-rose-500",
+                status.tone === "amber" &&
+                  "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+              )}
+            >
+              {status.label}
+            </Badge>
+          )}
+
+          <div className="mt-4">
+            <DetailRow label="Akun" value={o.accountName ?? "—"} />
+            {o.kind === "bill" && o.frequency && (
+              <DetailRow label="Frekuensi" value={FREQ[o.frequency] ?? o.frequency} />
+            )}
+            {o.kind === "bill" &&
+              (o.endDate ? (
+                <DetailRow label="Berulang sampai" value={formatDate(o.endDate)} />
+              ) : (
+                <DetailRow label="Berulang" value="Tanpa batas" />
+              ))}
+            {o.kind === "installment" && o.counterparty && (
+              <DetailRow label="Kepada" value={o.counterparty} />
+            )}
+            {o.kind === "installment" && (
+              <DetailRow
+                label="Progres"
+                value={`${o.paidCount ?? 0} / ${o.term ?? 0} cicilan`}
+              />
+            )}
+            {o.kind === "loan" && o.counterparty && (
+              <DetailRow label={o.isLent ? "Kepada" : "Dari"} value={o.counterparty} />
+            )}
+            {o.kind === "loan" && o.term ? (
+              <DetailRow label="Tenor" value={`${o.term} bulan`} />
+            ) : null}
+            {o.kind === "loan" && o.rate ? (
+              <DetailRow label="Bunga" value={`${o.rate}% / tahun`} />
+            ) : null}
+            {o.date && (
+              <DetailRow label="Jatuh tempo" value={formatDate(o.date)} />
+            )}
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-border/40 py-2.5 text-sm last:border-0">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-right font-medium">{value}</span>
+    </div>
   );
 }

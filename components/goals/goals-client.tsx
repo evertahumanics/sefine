@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Label } from "@/components/ui/label";
 import { GlassCard } from "@/components/glass/glass-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -83,7 +84,7 @@ export function GoalsClient({
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="g-target">Target nominal</Label>
-                  <Input id="g-target" name="target_amount" required inputMode="numeric" placeholder="0" className="h-11" />
+                  <MoneyInput id="g-target" name="target_amount" required />
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="g-date">Target tanggal (opsional)</Label>

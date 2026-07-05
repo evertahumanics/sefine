@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Label } from "@/components/ui/label";
 import { GlassCard } from "@/components/glass/glass-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -219,13 +220,7 @@ function AddAccountSheet() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="acc-balance">Saldo awal</Label>
-            <Input
-              id="acc-balance"
-              name="balance"
-              inputMode="numeric"
-              placeholder="0"
-              className="h-11"
-            />
+            <MoneyInput id="acc-balance" name="balance" />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">

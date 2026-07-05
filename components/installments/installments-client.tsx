@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { GlassCard } from "@/components/glass/glass-card";
@@ -178,7 +179,7 @@ function AddInstallmentSheet({ activeOrgId }: { activeOrgId: string }) {
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
               <Label htmlFor="i-principal">Pokok</Label>
-              <Input id="i-principal" name="principal" required inputMode="numeric" placeholder="0" className="h-11" />
+              <MoneyInput id="i-principal" name="principal" required />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="i-term">Tenor (bln)</Label>
@@ -187,7 +188,7 @@ function AddInstallmentSheet({ activeOrgId }: { activeOrgId: string }) {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="i-emi">Cicilan /bln</Label>
-            <Input id="i-emi" name="installment_amount" required inputMode="numeric" placeholder="0" className="h-11" />
+            <MoneyInput id="i-emi" name="installment_amount" required />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Bayar dari akun</Label>

@@ -283,6 +283,7 @@ export async function createRecurringIncome(
 
   if (!name) return { error: "Nama wajib diisi." };
   if (!amount) return { error: "Nominal wajib diisi." };
+  const isVariable = formData.get("is_amount_variable") === "true";
   const { error } = await supabase.rpc("create_recurring_income", {
     p_name: name,
     p_amount: amount,
@@ -291,16 +292,23 @@ export async function createRecurringIncome(
     p_frequency: frequency,
     p_start_date: startDate,
     p_end_date: endDate,
+    p_is_amount_variable: isVariable,
   });
   if (error) return { error: friendly(error.message) };
   revalidatePath("/keuangan", "page");
   return { ok: true };
 }
 
-export async function receiveRecurringIncome(id: string): Promise<Result> {
+export async function receiveRecurringIncome(
+  id: string,
+  amount?: number,
+): Promise<Result> {
   await requireActiveOrg();
   const supabase = await createClient();
-  const { error } = await supabase.rpc("receive_recurring_income", { p_id: id });
+  const { error } = await supabase.rpc("receive_recurring_income", {
+    p_id: id,
+    p_amount: amount ?? null,
+  });
   if (error) return { error: friendly(error.message) };
   revalidatePath("/", "page");
   revalidatePath("/keuangan", "page");

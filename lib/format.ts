@@ -39,6 +39,16 @@ export function formatNumber(amount: number): string {
   );
 }
 
+/** Format a Date as a LOCAL YYYY-MM-DD string.
+ *  Use this instead of `d.toISOString().slice(0,10)` — that converts to UTC and
+ *  shifts the day by the timezone offset (e.g. 5 Jul local → 4 Jul in UTC+7). */
+export function toYmd(d: Date): string {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
+
 export function formatDate(
   date: Date | string,
   options?: Intl.DateTimeFormatOptions,

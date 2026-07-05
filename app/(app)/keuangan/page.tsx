@@ -51,7 +51,7 @@ export default async function KeuanganPage() {
       supabase
         .from("recurring_incomes")
         .select(
-          "id,name,amount,currency,frequency,next_due_date,end_date,is_active, account:accounts(id,name), category:categories(id,name)",
+          "id,name,amount,currency,frequency,next_due_date,end_date,is_active,is_amount_variable, account:accounts(id,name), category:categories(id,name)",
         )
         .eq("organization_id", orgId)
         .order("next_due_date", { ascending: true }),

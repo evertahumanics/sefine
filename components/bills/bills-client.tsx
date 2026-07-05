@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { GlassCard } from "@/components/glass/glass-card";
@@ -22,7 +23,7 @@ import {
 import { Picker } from "@/components/ui/picker";
 import { createClient } from "@/utils/supabase/client";
 import { createBill, payBill } from "@/app/actions/recurring";
-import { formatCurrency, formatRelativeDay } from "@/lib/format";
+import { formatCurrency, formatRelativeDay, toYmd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export type BillRow = {
@@ -301,7 +302,7 @@ function AddBillSheet({ activeOrgId }: { activeOrgId: string }) {
     })();
   }, [activeOrgId]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toYmd(new Date());
 
   return (
     <Sheet open={open} onOpenChange={setOpen}>
@@ -325,7 +326,7 @@ function AddBillSheet({ activeOrgId }: { activeOrgId: string }) {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="bill-amount">Nominal</Label>
-            <Input id="bill-amount" name="amount" required inputMode="numeric" placeholder="0" className="h-11" />
+            <MoneyInput id="bill-amount" name="amount" required />
           </div>
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Bayar dari akun</Label>

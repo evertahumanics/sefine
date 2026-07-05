@@ -55,7 +55,16 @@ export function DatePicker({
           mode="single"
           selected={date ?? undefined}
           onSelect={(d) => {
-            onChange(d ? d.toISOString().slice(0, 10) : null);
+            if (!d) {
+              onChange(null);
+            } else {
+              // Use LOCAL date parts — toISOString() would shift the day by the
+              // timezone offset (e.g. selecting 5 Jul in UTC+7 stored as 4 Jul).
+              const y = d.getFullYear();
+              const m = String(d.getMonth() + 1).padStart(2, "0");
+              const day = String(d.getDate()).padStart(2, "0");
+              onChange(`${y}-${m}-${day}`);
+            }
             setOpen(false);
           }}
           autoFocus

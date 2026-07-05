@@ -13,7 +13,7 @@ import {
   TransactionList,
   type TxRow,
 } from "@/components/transactions/transaction-list";
-import { formatCompactCurrency, formatCurrency, formatRelativeDay } from "@/lib/format";
+import { formatCompactCurrency, formatCurrency, formatRelativeDay, toYmd } from "@/lib/format";
 import {
   computeAnalysis,
   type AnalysisBill,
@@ -40,14 +40,10 @@ export default async function HomePage() {
   )?.organization.base_currency ?? "IDR";
 
   const now = new Date();
-  const monthStart = new Date(now.getFullYear(), now.getMonth(), 1)
-    .toISOString()
-    .slice(0, 10);
+  const monthStart = toYmd(new Date(now.getFullYear(), now.getMonth(), 1));
   // First day of the month two back — start of the rolling window for the
   // 6-month analysis (past 3 months incl. current).
-  const analysisStart = new Date(now.getFullYear(), now.getMonth() - 2, 1)
-    .toISOString()
-    .slice(0, 10);
+  const analysisStart = toYmd(new Date(now.getFullYear(), now.getMonth() - 2, 1));
 
   const supabase = await createClient();
   const [

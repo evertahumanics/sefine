@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { GlassCard } from "@/components/glass/glass-card";
@@ -26,6 +27,7 @@ import {
 } from "@/components/ui/sheet";
 import { Picker } from "@/components/ui/picker";
 import { DatePicker } from "@/components/ui/date-picker";
+import { AmountInput } from "@/components/transactions/amount-input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { createClient } from "@/utils/supabase/client";
 import {
@@ -34,7 +36,7 @@ import {
   receiveRecurringIncome,
   skipRecurringIncome,
 } from "@/app/actions/recurring";
-import { formatCurrency, formatRelativeDay } from "@/lib/format";
+import { formatCurrency, formatRelativeDay, toYmd } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 export type RecurringIncome = {
@@ -46,6 +48,7 @@ export type RecurringIncome = {
   next_due_date: string;
   end_date: string | null;
   is_active: boolean;
+  is_amount_variable: boolean;
   account: { id: string; name: string } | null;
   category: { id: string; name: string } | null;
 };
@@ -83,6 +86,7 @@ export function RecurringIncomesSection({
 }) {
   const [pending, start] = useTransition();
   const [addOpen, setAddOpen] = React.useState(false);
+  const [receiveTarget, setReceiveTarget] = React.useState<RecurringIncome | null>(null);
 
   const active = incomes
     .filter((i) => i.is_active)
@@ -135,7 +139,8 @@ export function RecurringIncomesSection({
                   </div>
                   <div className="shrink-0 text-right">
                     <p className="text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                      +{formatCurrency(Number(i.amount), i.currency || currency)}
+                      {i.is_amount_variable ? "± " : "+"}
+                      {formatCurrency(Number(i.amount), i.currency || currency)}
                     </p>
                     <Badge
                       variant="secondary"
@@ -158,11 +163,13 @@ export function RecurringIncomesSection({
                       className="flex-1"
                       disabled={pending}
                       onClick={() =>
-                        start(async () => {
-                          const r = await receiveRecurringIncome(i.id);
-                          if (r?.error) toast.error(r.error);
-                          else toast.success("Pendapatan dicatat");
-                        })
+                        i.is_amount_variable
+                          ? setReceiveTarget(i)
+                          : start(async () => {
+                              const r = await receiveRecurringIncome(i.id);
+                              if (r?.error) toast.error(r.error);
+                              else toast.success("Pendapatan dicatat");
+                            })
                       }
                     >
                       <CheckIcon className="size-4" /> Terima
@@ -232,6 +239,11 @@ export function RecurringIncomesSection({
         </div>
       )}
 
+      <ReceiveIncomeSheet
+        income={receiveTarget}
+        currency={currency}
+        onOpenChange={(o) => !o && setReceiveTarget(null)}
+      />
       <AddRecurringIncomeSheet open={addOpen} onOpenChange={setAddOpen} activeOrgId={activeOrgId} />
     </div>
   );
@@ -251,6 +263,7 @@ function AddRecurringIncomeSheet({
   const [frequency, setFrequency] = React.useState("monthly");
   const [startDate, setStartDate] = React.useState<string | null>(null);
   const [endDate, setEndDate] = React.useState<string | null>(null);
+  const [variable, setVariable] = React.useState(false);
   const [accounts, setAccounts] = React.useState<{ value: string; label: string }[]>([]);
   const [catOptions, setCatOptions] = React.useState<{ value: string; label: string }[]>([]);
   const [state, action] = useActionState(createRecurringIncome, { error: undefined });
@@ -279,7 +292,7 @@ function AddRecurringIncomeSheet({
     })();
   }, [open, activeOrgId]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toYmd(new Date());
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -301,8 +314,35 @@ function AddRecurringIncomeSheet({
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="ri-amount">Nominal</Label>
-            <Input id="ri-amount" name="amount" required inputMode="numeric" placeholder="0" className="h-11" />
+            <MoneyInput id="ri-amount" name="amount" required />
           </div>
+          <button
+            type="button"
+            onClick={() => setVariable((v) => !v)}
+            className={cn(
+              "flex w-full items-start gap-3 rounded-lg border p-3 text-left transition",
+              variable ? "border-primary bg-primary/5" : "border-border",
+            )}
+          >
+            <span
+              className={cn(
+                "mt-0.5 grid size-5 shrink-0 place-items-center rounded-md border",
+                variable
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "border-input",
+              )}
+            >
+              {variable && <CheckIcon className="size-3.5" />}
+            </span>
+            <span className="flex-1">
+              <span className="block text-sm font-medium">Nominal bisa berubah</span>
+              <span className="block text-xs text-muted-foreground">
+                Jumlah tiap periode bisa beda (mis. freelance/komisi). Saat
+                menekan Terima, Anda isi jumlah sebenarnya.
+              </span>
+            </span>
+          </button>
+          <input type="hidden" name="is_amount_variable" value={variable ? "true" : "false"} />
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground">Masuk ke akun</Label>
             <Picker value={accountId} placeholder="Pilih akun" options={accounts} onChange={setAccountId} />
@@ -344,6 +384,63 @@ function AddRecurringIncomeSheet({
           </div>
           <SubmitButton size="lg" className="h-12 w-full">Simpan</SubmitButton>
         </form>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function ReceiveIncomeSheet({
+  income,
+  currency,
+  onOpenChange,
+}: {
+  income: RecurringIncome | null;
+  currency: string;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [amt, setAmt] = React.useState<number | null>(null);
+  const [pending, start] = useTransition();
+
+  React.useEffect(() => {
+    setAmt(income?.amount ?? null);
+  }, [income]);
+
+  if (!income) return null;
+
+  return (
+    <Sheet open={!!income} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="bottom"
+        className="glass-strong inset-x-0 mx-auto max-w-md rounded-b-none rounded-t-3xl p-0"
+      >
+        <SheetHeader className="px-5 pt-5">
+          <SheetTitle className="text-lg">Terima {income.name}</SheetTitle>
+          <SheetDescription>
+            Nominal pendapatan ini bisa berubah. Masukkan jumlah sebenarnya yang
+            diterima periode ini.
+          </SheetDescription>
+        </SheetHeader>
+        <div className="space-y-3 px-5 pb-8 pt-2">
+          <AmountInput value={amt} onValueChange={setAmt} />
+          <Button
+            className="h-12 w-full"
+            disabled={pending || !amt}
+            onClick={() =>
+              start(async () => {
+                const r = await receiveRecurringIncome(income.id, amt ?? undefined);
+                if (r?.error) toast.error(r.error);
+                else {
+                  toast.success("Pendapatan dicatat");
+                  onOpenChange(false);
+                }
+              })
+            }
+          >
+            {pending
+              ? "Menyimpan…"
+              : `Terima${amt ? ` ${formatCurrency(amt, income.currency || currency)}` : ""}`}
+          </Button>
+        </div>
       </SheetContent>
     </Sheet>
   );

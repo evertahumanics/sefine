@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Label } from "@/components/ui/label";
 import { GlassCard } from "@/components/glass/glass-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -109,7 +110,7 @@ export function BudgetsClient({
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="b-amount">Batas</Label>
-                  <Input id="b-amount" name="amount" required inputMode="numeric" placeholder="0" className="h-11" />
+                  <MoneyInput id="b-amount" name="amount" required />
                 </div>
                 <SubmitButton size="lg" className="h-12 w-full">
                   Simpan anggaran

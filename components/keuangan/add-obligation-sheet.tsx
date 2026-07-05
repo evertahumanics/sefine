@@ -11,6 +11,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Label } from "@/components/ui/label";
 import {
   Sheet,
@@ -27,6 +28,7 @@ import {
   createLoan,
 } from "@/app/actions/recurring";
 import { cn } from "@/lib/utils";
+import { toYmd } from "@/lib/format";
 
 type Kind = "bill" | "installment" | "loan";
 
@@ -54,7 +56,7 @@ export function AddObligationSheet({
   const [categoryId, setCategoryId] = React.useState<string | null>(null);
   const [frequency, setFrequency] = React.useState("monthly");
   const [direction, setDirection] = React.useState<"borrowed" | "lent">("borrowed");
-  const today = new Date().toISOString().slice(0, 10);
+  const today = toYmd(new Date());
 
   React.useEffect(() => {
     if (!open) return;
@@ -201,7 +203,7 @@ function BillForm(props: {
       className="space-y-3"
     >
       <Field label="Nama"><Input name="name" required placeholder="cth. Listrik PLN" className="h-11" /></Field>
-      <Field label="Nominal"><Input name="amount" required inputMode="numeric" placeholder="0" className="h-11" /></Field>
+      <Field label="Nominal"><MoneyInput name="amount" required /></Field>
       <Field label="Bayar dari akun">
         <Picker value={props.accountId} placeholder="Pilih akun" options={props.accounts} onChange={props.setAccountId} />
         <input type="hidden" name="account_id" value={props.accountId ?? ""} />
@@ -264,10 +266,10 @@ function InstallmentForm(props: {
       <Field label="Nama"><Input name="name" required placeholder="cth. Cicilan HP" className="h-11" /></Field>
       <Field label="Kepada (opsional)"><Input name="counterparty" className="h-11" /></Field>
       <div className="grid grid-cols-2 gap-3">
-        <Field label="Pokok"><Input name="principal" required inputMode="numeric" placeholder="0" className="h-11" /></Field>
+        <Field label="Pokok"><MoneyInput name="principal" required /></Field>
         <Field label="Tenor (bln)"><Input name="term_months" required inputMode="numeric" placeholder="12" className="h-11" /></Field>
       </div>
-      <Field label="Cicilan /bln"><Input name="installment_amount" required inputMode="numeric" placeholder="0" className="h-11" /></Field>
+      <Field label="Cicilan /bln"><MoneyInput name="installment_amount" required /></Field>
       <Field label="Bayar dari akun">
         <Picker value={props.accountId} placeholder="Pilih akun" options={props.accounts} onChange={props.setAccountId} />
         <input type="hidden" name="account_id" value={props.accountId ?? ""} />

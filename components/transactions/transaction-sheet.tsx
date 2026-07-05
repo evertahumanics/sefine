@@ -19,6 +19,7 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { createClient } from "@/utils/supabase/client";
 import { createTransaction } from "@/app/actions/finance";
 import { cn } from "@/lib/utils";
+import { toYmd } from "@/lib/format";
 
 type TxType = "expense" | "income" | "transfer";
 
@@ -47,7 +48,7 @@ export function TransactionSheetBody({
   const [toAccountId, setToAccountId] = React.useState<string | null>(null);
   const [categoryId, setCategoryId] = React.useState<string | null>(null);
   const [description, setDescription] = React.useState("");
-  const today = React.useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const today = React.useMemo(() => toYmd(new Date()), []);
   const [date, setDate] = React.useState(today);
 
   const [accounts, setAccounts] = React.useState<AccountOption[]>([]);
