@@ -16,42 +16,43 @@ Web app **mobile-first** untuk mencatat keuangan pribadi & rumah tangga. Buat **
 - Rekening (kas/bank/e-wallet/kredit/investasi), kategori (seed otomatis + akun default per kategori).
 - Transaksi: **masuk / keluar / transfer** (double-entry), quick-add via bottom-sheet, **edit** + **hapus (dengan konfirmasi)**.
 - **Tagihan** berulang sampai bulan tertentu, **pinjaman** (lent/borrowed), **cicilan** (progres x/n), **anggaran** (vs realisasi), **target tabungan**.
-- **Pendapatan berulang** (gaji/langganan): tombol Terima (auto-catat pemasukan), Lewati (skip bulan ini), Hapus permanen.
+- **Pendapatan berulang** (gaji/langganan): tombol Terima (auto-catat pemasukan), Lewati (skip bulan ini), Hapus permanen; di halaman Keuangan **diproeksikan** ke tiap bulan ke depan.
+- **Halaman Keuangan**: tagihan & pendapatan dikelompokkan per **bulan/tahun** (grup *collapsible*, bulan depan default tertutup, state tersimpan), **pencarian** nama, dan **sheet detail** untuk semua item (tagihan, pendapatan, anggaran, target).
 - **Rekonsiliasi saldo**: samakan saldo tercatat dengan saldo nyata (auto catat penyesuaian).
 - Dashboard: total saldo, pemasukan vs pengeluaran, tagihan berikutnya, belanja per kategori, aktivitas terbaru. Realtime.
 
 **AI (multi-provider + kredit)**
 - **Chat web** (✨ di TopBar): sesi/riwayat percakapan, lanjut/buat baru, saran cepat, bisa **input transaksi**.
-- **Asisten WhatsApp** (Meta Cloud API): deteksi nomor → jawab info keuangan → catat transaksi (dengan konfirmasi "YA").
+- **Asisten WhatsApp** (multi-provider: Fonnte / Meta): deteksi nomor → jawab info keuangan → catat transaksi (dengan konfirmasi "YA"). Kredensial provider tersimpan terenkripsi di DB, diatur super admin.
 - **Multi-provider**: Anthropic Claude / OpenAI / **OpenAI-compatible (mis. 9router via base URL kustom)**.
 - **Super admin** mengelola AI (key tersimpan **terenkripsi** di DB) + melihat **penggunaan kredit** per pengguna.
 
 **Tampilan**
 - Tema **liquid glass** biru (glassmorphism), terang/gelap, animasi background.
-- Mobile-first: bottom-nav, bottom-sheets, datepicker kalender, dialog konfirmasi, safe-area.
+- Mobile-first: bottom-nav, bottom-sheets, datepicker kalender, dialog konfirmasi, safe-area, **pull-to-refresh** (seret layar dari atas untuk memuat ulang).
 - **PWA** installable + offline shell.
 
 ## Stack
 
-- **Frontend:** Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · shadcn/ui (Base UI) · next-themes · recharts
+- **Frontend:** Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 · shadcn/ui (Base UI) · next-themes
 - **Backend:** Supabase (Postgres, Auth, RLS, Edge Functions/Deno, Realtime, Storage, Vault)
 - **AI:** abstraksi provider (Anthropic + OpenAI), tool-use keuangan, pelacakan kredit
-- **WhatsApp:** Meta Cloud API (webhook → Edge Function)
+- **WhatsApp:** multi-provider (Fonnte / Meta) — webhook → Edge Function, kredensial terenkripsi di DB
 
 ## Struktur
 
 ```
 app/            # rute App Router: (auth), (onboarding), (app){dashboard,transactions,bills,
-                #   keuangan(Tagihan/Anggaran/Target gabung), chat, settings/*}
+                #   keuangan(Tagihan/Pendapatan/Anggaran/Target gabung), chat, settings/*}
 components/     # ui(shadcn), glass, shell, transactions, accounts, categories, bills, budgets,
                 #   goals, loans, installments, keuangan, chat, settings, auth, pwa, ads
 lib/            # rbac, session, format, env
 utils/supabase/ # server.ts, client.ts, middleware.ts
 proxy.ts        # Next 16 (middleware → proxy)
 supabase/
-  migrations/   # 0001_init_core … 0010_recurring_income
+  migrations/   # 0001_init_core … 0014_wa_provider
   all_in_one.sql# gabungan seluruh migrasi (tempel sekali)
-  functions/    # whatsapp-webhook, ai-chat, ai-test, _shared/ai (modular, untuk CLI)
+  functions/    # whatsapp-webhook, wa-test, ai-chat, ai-test, _shared (modular, untuk CLI)
   dashboard/    # ai-test.ts, ai-chat.ts (self-contained, untuk deploy via Dashboard web)
 docs/DEPLOY.md   # setup & verifikasi backend lengkap
 docs/VERCEL.md   # deploy web app ke Vercel

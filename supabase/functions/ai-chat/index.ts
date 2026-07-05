@@ -6,6 +6,8 @@ import { runAgent } from "../_shared/ai/agent.ts";
 import { getPlatformConfig, getProvider } from "../_shared/ai/factory.ts";
 import {
   getBalances,
+  getExpenseEstimate,
+  getIncomeEstimate,
   getSpendingSummary,
   getUpcomingBills,
 } from "../_shared/ai/tools.ts";
@@ -71,24 +73,43 @@ Deno.serve(async (req) => {
   }
 
   const currency = profile?.default_currency ?? "IDR";
-  const [b, s, bills] = await Promise.all([
+  const [b, s, bills, inc, exp] = await Promise.all([
     getBalances(supabase, orgId, {}),
     getSpendingSummary(supabase, orgId, {}),
     getUpcomingBills(supabase, orgId, { days: 7 }),
+    getIncomeEstimate(supabase, orgId, {}),
+    getExpenseEstimate(supabase, orgId, {}),
   ]);
   const ctxBal = JSON.parse(b);
   const ctxSpend = JSON.parse(s);
   const ctxBills = JSON.parse(bills);
+  const ctxInc = JSON.parse(inc);
+  const ctxExp = JSON.parse(exp);
 
+  const rp = (n: unknown) => `Rp ${Number(n ?? 0).toLocaleString("id-ID")}`;
+  const sources = (ctxInc.sumber_pendapatan ?? []).map(
+    (x: { nama: string }) => x.nama,
+  );
+  const masuk = Number(ctxInc.perkiraan_per_bulan ?? 0);
+  const kewajiban = Number(ctxExp.perkiraan_per_bulan ?? 0);
+  const selisih = masuk - kewajiban;
+  const saldo = Number(ctxBal.total ?? 0);
+  const runway = kewajiban > 0 ? Math.floor(saldo / kewajiban) : null;
+  const tanda = selisih >= 0 ? "surplus" : "defisit";
   const system = [
     "Anda adalah asisten keuangan pribadi Sefine. Jawab dalam Bahasa Indonesia, singkat, ramah, dan akurat. Anda bisa membaca data keuangan dan mencatat transaksi.",
     `Mata uang organisasi: ${currency}.`,
-    `Saldo total: Rp ${Number(ctxBal.total ?? 0).toLocaleString("id-ID")}; bulan ini masuk Rp ${Number(ctxSpend.income ?? 0).toLocaleString("id-ID")}, keluar Rp ${Number(ctxSpend.expense ?? 0).toLocaleString("id-ID")}.`,
+    `Saldo total tersedia: ${rp(ctxBal.total)}.`,
+    `Pendapatan perkiraan: ${rp(ctxInc.perkiraan_per_bulan)}/bulan dari ${ctxInc.jumlah_sumber ?? 0} sumber${sources.length ? ` (${sources.join(", ")})` : ""}.`,
+    `Perkiraan kewajiban: ${rp(ctxExp.perkiraan_per_bulan)}/bulan — tagihan ${rp(ctxExp.rincian?.tagihan_per_bulan)} + cicilan ${rp(ctxExp.rincian?.cicilan_per_bulan)}.`,
+    `Bulan ini (aktual): masuk ${rp(ctxSpend.income)}, keluar ${rp(ctxSpend.expense)}.`,
+    `Proyeksi bulan depan: masuk ${rp(masuk)} − kewajiban ${rp(kewajiban)} = ${tanda} ${rp(Math.abs(selisih))}; saldo ${rp(saldo)}${runway !== null ? ` (cukup ±${runway} bulan untuk kewajiban)` : ""}.`,
     ctxBills.bills?.length
       ? `Tagihan dekat jatuh tempo: ${ctxBills.bills.map((x: { name: string; amount: number; next_due_date: string }) => `${x.name} (Rp ${Number(x.amount).toLocaleString("id-ID")})`).join("; ")}.`
       : "Tidak ada tagihan jatuh tempo dalam 7 hari.",
     active.systemPromptExtra ?? "",
-    "Untuk mencatat transaksi, panggil tool create_transaction. Jangan mengarang angka.",
+    "PENTING — bedakan istilah (panggil tool yang tepat, jangan mengarang angka): 'saldo/uang saya' = get_balances. 'pendapatan/pemasukan/gaji' = ESTIMASI get_income_estimate. 'uang masuk/keluar bulan ini' = transaksi aktual get_spending_summary. 'pengeluaran/kewajiban/tagihan/cicilan rutin' = ESTIMASI get_expense_estimate. 'anggaran/budget/batas' = get_budget_status. 'target/tabungan/goal' = get_savings_goals.",
+    "Untuk mencatat transaksi, panggil tool create_transaction.",
   ].join("\n");
 
   let rowsQuery = supabase

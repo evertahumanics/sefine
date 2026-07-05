@@ -1,16 +1,20 @@
-// WhatsApp Cloud API webhook for the Sefine AI assistant.
-// GET  -> Meta verification (hub.challenge).
-// POST -> signature check, respond 200 fast, process inbound in background.
+// WhatsApp webhook for the Sefine AI assistant. Provider-agnostic: Meta (Cloud
+// API) and Fonnte are both supported. The active provider + its credentials
+// live in platform_wa_config (super admin editable).
+//
+// GET  -> Meta hub.challenge verification (only Meta uses this handshake).
+// POST -> authenticate via the active provider, respond 200 fast, process inbound in background.
 
 import { serviceClient } from "../_shared/supabase.ts";
 import {
-  parseInbound,
-  sendWhatsAppMessage,
-  verifySignature,
+  getWaConfig,
+  getWaProvider,
+  type WaProvider,
+  type WaResolvedConfig,
 } from "../_shared/whatsapp.ts";
 import { runAgent } from "../_shared/ai/agent.ts";
 import { getPlatformConfig, getProvider } from "../_shared/ai/factory.ts";
-import { getBalances, getSpendingSummary, getUpcomingBills, executeCreateTransaction } from "../_shared/ai/tools.ts";
+import { getBalances, getExpenseEstimate, getIncomeEstimate, getSpendingSummary, getUpcomingBills, executeCreateTransaction } from "../_shared/ai/tools.ts";
 
 // deno-lint-ignore no-explicit-any
 function json(body: any, status = 200): Response {
@@ -22,15 +26,23 @@ function json(body: any, status = 200): Response {
 
 Deno.serve(async (req) => {
   const url = new URL(req.url);
+  const supabase = serviceClient();
 
-  // --- Verification ---
+  // --- Meta verification (hub.challenge). Only Meta uses a GET handshake. ---
   if (req.method === "GET") {
-    const mode = url.searchParams.get("hub.mode");
-    const token = url.searchParams.get("hub.verify_token");
-    const challenge = url.searchParams.get("hub.challenge");
-    const verifyToken = Deno.env.get("WA_VERIFY_TOKEN");
-    if (mode === "subscribe" && token === verifyToken && challenge) {
-      return new Response(challenge, { status: 200, headers: { "Content-Type": "text/plain" } });
+    const { data: cfg } = await supabase
+      .from("platform_wa_config")
+      .select("provider,config")
+      .eq("id", 1)
+      .maybeSingle();
+    if (cfg?.provider === "meta") {
+      const mode = url.searchParams.get("hub.mode");
+      const token = url.searchParams.get("hub.verify_token");
+      const challenge = url.searchParams.get("hub.challenge");
+      const verifyToken = String(cfg.config?.verify_token ?? "");
+      if (mode === "subscribe" && token && token === verifyToken && challenge) {
+        return new Response(challenge, { status: 200, headers: { "Content-Type": "text/plain" } });
+      }
     }
     return new Response("Forbidden", { status: 403 });
   }
@@ -39,9 +51,16 @@ Deno.serve(async (req) => {
     return json({ error: "method not allowed" }, 405);
   }
 
-  // --- Signature verification ---
+  // --- Resolve + decrypt the active provider config ---
+  const wa = await getWaConfig(supabase);
+  if (!wa) {
+    // Nothing configured yet — acknowledge so the provider doesn't retry-storm.
+    return json({ ok: true }, 200);
+  }
+  const provider = getWaProvider(wa.provider);
+
   const raw = await req.text();
-  const sigOk = await verifySignature(raw, req.headers.get("X-Hub-Signature-256"));
+  const sigOk = await provider.verifyInbound(raw, req.headers, url, wa);
   if (!sigOk) return json({ error: "invalid signature" }, 401);
 
   // deno-lint-ignore no-explicit-any
@@ -52,19 +71,20 @@ Deno.serve(async (req) => {
     return json({ error: "invalid json" }, 400);
   }
 
-  // Respond 200 immediately; Meta retries if slow. Process in background.
-  EdgeRuntime.waitUntil(handleInbound(payload));
+  // Respond 200 immediately; providers retry if slow. Process in background.
+  EdgeRuntime.waitUntil(handleInbound(payload, provider, wa));
   return json({ ok: true }, 200);
 });
 
 // deno-lint-ignore no-explicit-any
-async function handleInbound(payload: any) {
-  const inbound = parseInbound(payload);
+async function handleInbound(payload: any, provider: WaProvider, wa: WaResolvedConfig) {
+  const inbound = provider.parseInbound(payload);
   if (!inbound || !inbound.text) return;
 
   const supabase = serviceClient();
+  const send = (to: string, body: string) => provider.send(to, body, wa);
 
-  // Idempotency: dedupe by Meta message id.
+  // Idempotency: dedupe by message id (Meta id or Fonnte content id).
   const { error: dupErr } = await supabase
     .from("wa_inbound")
     .insert({ message_id: inbound.messageId });
@@ -84,7 +104,7 @@ async function handleInbound(payload: any) {
     .eq("status", "verified")
     .maybeSingle();
   if (!link) {
-    await sendWhatsAppMessage(
+    await send(
       from,
       "Halo! Akun WhatsApp Anda belum terhubung ke Sefine. Hubungkan di menu Pengaturan → Integrasi.",
     );
@@ -99,7 +119,7 @@ async function handleInbound(payload: any) {
     .maybeSingle();
   const orgId = profile?.active_organization_id as string | undefined;
   if (!orgId) {
-    await sendWhatsAppMessage(from, "Anda belum memiliki organisasi aktif di Sefine.");
+    await send(from, "Anda belum memiliki organisasi aktif di Sefine.");
     return;
   }
 
@@ -119,14 +139,14 @@ async function handleInbound(payload: any) {
       const res = await executeCreateTransaction(supabase, userId, orgId, pending.payload);
       await supabase.from("ai_pending_actions").delete().eq("id", pending.id);
       const reply = res.ok ? "✅ Tercatat! Transaksi berhasil disimpan." : `⚠️ Gagal mencatat: ${res.error}`;
-      await sendWhatsAppMessage(from, reply);
+      await send(from, reply);
       await persistTurn(supabase, orgId, userId, inbound.messageId, text, reply);
       return;
     }
   }
   if (NEG.test(text)) {
     await supabase.from("ai_pending_actions").delete().eq("user_id", userId);
-    await sendWhatsAppMessage(from, "Oke, dibatalkan. 👍");
+    await send(from, "Oke, dibatalkan. 👍");
     await persistTurn(supabase, orgId, userId, inbound.messageId, text, "Dibatalkan.");
     return;
   }
@@ -134,7 +154,7 @@ async function handleInbound(payload: any) {
   // Platform AI config (managed by super admin).
   const active = await getPlatformConfig(supabase);
   if (!active) {
-    await sendWhatsAppMessage(
+    await send(
       from,
       "Asisten AI belum dikonfigurasi oleh admin platform.",
     );
@@ -143,24 +163,43 @@ async function handleInbound(payload: any) {
 
   // Build context snapshot for the system prompt.
   const currency = profile?.default_currency ?? "IDR";
-  const [b, s, bills] = await Promise.all([
+  const [b, s, bills, inc, exp] = await Promise.all([
     getBalances(supabase, orgId, {}),
     getSpendingSummary(supabase, orgId, {}),
     getUpcomingBills(supabase, orgId, { days: 7 }),
+    getIncomeEstimate(supabase, orgId, {}),
+    getExpenseEstimate(supabase, orgId, {}),
   ]);
   const ctxBal = JSON.parse(b);
   const ctxSpend = JSON.parse(s);
   const ctxBills = JSON.parse(bills);
+  const ctxInc = JSON.parse(inc);
+  const ctxExp = JSON.parse(exp);
 
+  const rp = (n: unknown) => `Rp ${Number(n ?? 0).toLocaleString("id-ID")}`;
+  const sources = (ctxInc.sumber_pendapatan ?? []).map(
+    (x: { nama: string }) => x.nama,
+  );
+  const masuk = Number(ctxInc.perkiraan_per_bulan ?? 0);
+  const kewajiban = Number(ctxExp.perkiraan_per_bulan ?? 0);
+  const selisih = masuk - kewajiban;
+  const saldo = Number(ctxBal.total ?? 0);
+  const runway = kewajiban > 0 ? Math.floor(saldo / kewajiban) : null;
+  const tanda = selisih >= 0 ? "surplus" : "defisit";
   const system = [
     `Anda adalah asisten keuangan pribadi Sefine. Bantu pengguna memantau dan mencatat keuangan dalam Bahasa Indonesia, singkat, ramah, dan akurat.`,
     `Mata uang organisasi: ${currency}.`,
-    `Ringkasan saat ini — Saldo total: Rp ${Number(ctxBal.total ?? 0).toLocaleString("id-ID")}; bulan ini masuk Rp ${Number(ctxSpend.income ?? 0).toLocaleString("id-ID")}, keluar Rp ${Number(ctxSpend.expense ?? 0).toLocaleString("id-ID")}.`,
+    `Saldo total tersedia: ${rp(ctxBal.total)}.`,
+    `Pendapatan perkiraan: ${rp(ctxInc.perkiraan_per_bulan)}/bulan dari ${ctxInc.jumlah_sumber ?? 0} sumber${sources.length ? ` (${sources.join(", ")})` : ""}.`,
+    `Perkiraan kewajiban: ${rp(ctxExp.perkiraan_per_bulan)}/bulan — tagihan ${rp(ctxExp.rincian?.tagihan_per_bulan)} + cicilan ${rp(ctxExp.rincian?.cicilan_per_bulan)}.`,
+    `Bulan ini (aktual): masuk ${rp(ctxSpend.income)}, keluar ${rp(ctxSpend.expense)}.`,
+    `Proyeksi bulan depan: masuk ${rp(masuk)} − kewajiban ${rp(kewajiban)} = ${tanda} ${rp(Math.abs(selisih))}; saldo ${rp(saldo)}${runway !== null ? ` (cukup ±${runway} bulan untuk kewajiban)` : ""}.`,
     ctxBills.bills?.length
       ? `Tagihan jatuh tempo dekat: ${ctxBills.bills.map((x: { name: string; amount: number; next_due_date: string }) => `${x.name} (Rp ${Number(x.amount).toLocaleString("id-ID")}, ${x.next_due_date})`).join("; ")}.`
       : "Tidak ada tagihan jatuh tempo dalam 7 hari.",
     active.systemPromptExtra ?? "",
-    `Untuk mencatat transaksi, panggil tool create_transaction (akan meminta konfirmasi pengguna). Jangan mengarang angka.`,
+    `PENTING — bedakan istilah (panggil tool yang tepat, jangan mengarang angka): 'saldo/uang saya' = get_balances. 'pendapatan/pemasukan/gaji' = ESTIMASI get_income_estimate. 'uang masuk/keluar bulan ini' = transaksi aktual get_spending_summary. 'pengeluaran/kewajiban/tagihan/cicilan rutin' = ESTIMASI get_expense_estimate. 'anggaran/budget/batas' = get_budget_status. 'target/tabungan/goal' = get_savings_goals.`,
+    `Untuk mencatat transaksi, panggil tool create_transaction (akan meminta konfirmasi pengguna).`,
   ].join("\n");
 
   // Recent history.
@@ -177,9 +216,9 @@ async function handleInbound(payload: any) {
     content: r.content?.text ?? (typeof r.content === "string" ? r.content : ""),
   }));
 
-  const provider = getProvider(active.providerName);
+  const aiProvider = getProvider(active.providerName);
   const { outcome, inputTokens, outputTokens } = await runAgent({
-    provider,
+    provider: aiProvider,
     config: active.config,
     system,
     userMessage: text,
@@ -201,7 +240,7 @@ async function handleInbound(payload: any) {
   });
 
   if (outcome.kind === "text") {
-    await sendWhatsAppMessage(from, outcome.text);
+    await send(from, outcome.text);
     await persistTurn(supabase, orgId, userId, inbound.messageId, text, outcome.text);
     return;
   }
@@ -214,7 +253,7 @@ async function handleInbound(payload: any) {
     payload: outcome.input,
     wa_message_id: inbound.messageId,
   });
-  await sendWhatsAppMessage(from, outcome.prompt);
+  await send(from, outcome.prompt);
   await persistTurn(supabase, orgId, userId, inbound.messageId, text, outcome.prompt);
 }
 

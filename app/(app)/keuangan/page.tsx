@@ -7,6 +7,21 @@ import type { BudgetRow } from "@/components/budgets/budgets-client";
 import type { GoalRow } from "@/components/goals/goals-client";
 import { requireActiveOrg } from "@/lib/session";
 import { createClient } from "@/utils/supabase/server";
+import { toYmd } from "@/lib/format";
+
+/** How far forward to project the recurring schedule, and a per-item cap. */
+const HORIZON_MONTHS = 12;
+const MAX_OCCURRENCES = 12;
+
+/** Next occurrence date (YYYY-MM-DD) after `dateStr` for a frequency, or null for 'once'. */
+function stepDate(dateStr: string, frequency: string): string | null {
+  const d = new Date(`${dateStr}T00:00:00`);
+  if (frequency === "weekly") d.setDate(d.getDate() + 7);
+  else if (frequency === "monthly") d.setMonth(d.getMonth() + 1);
+  else if (frequency === "yearly") d.setFullYear(d.getFullYear() + 1);
+  else return null;
+  return toYmd(d);
+}
 
 export default async function KeuanganPage() {
   const ctx = await requireActiveOrg();
@@ -24,6 +39,12 @@ export default async function KeuanganPage() {
   )
     .toISOString()
     .slice(0, 10);
+
+  // Current + horizon months (local time) used to bound future projection.
+  const today = new Date();
+  const currentYm = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+  const horizon = new Date(today.getFullYear(), today.getMonth() + HORIZON_MONTHS, 1);
+  const horizonYm = `${horizon.getFullYear()}-${String(horizon.getMonth() + 1).padStart(2, "0")}`;
 
   const [billsRes, instRes, loansRes, riRes, budgetsRes, catsRes, txRes, goalsRes] =
     await Promise.all([
@@ -83,29 +104,60 @@ export default async function KeuanganPage() {
         .order("target_date", { ascending: true, nullsFirst: false }),
     ]);
 
-  // ---- merged obligations ----
+  // ---- merged obligations (with forward projection for recurring items) ----
   const obligations: Obligation[] = [];
   for (const b of (billsRes.data ?? []) as unknown as Array<{
     id: string; name: string; amount: number; currency: string;
     frequency: string; next_due_date: string; end_date: string | null;
     is_paid: boolean; account: { name: string } | null;
   }>) {
-    obligations.push({
-      id: b.id, kind: "bill", name: b.name, amount: Number(b.amount),
-      currency: b.currency, date: b.next_due_date, isPaid: b.is_paid,
-      accountName: b.account?.name ?? null, frequency: b.frequency, endDate: b.end_date,
-    });
+    const base = {
+      id: b.id, kind: "bill" as const, name: b.name, amount: Number(b.amount),
+      currency: b.currency, isPaid: b.is_paid, accountName: b.account?.name ?? null,
+      frequency: b.frequency, endDate: b.end_date,
+    };
+    // Real next occurrence:
+    obligations.push({ ...base, date: b.next_due_date, isProjected: false });
+    // Projected future occurrences (skip 'once'):
+    if (b.frequency !== "once") {
+      let cur = b.next_due_date;
+      for (let k = 0; k < MAX_OCCURRENCES; k++) {
+        const next = stepDate(cur, b.frequency);
+        if (!next) break;
+        if (b.end_date && next > b.end_date) break;
+        if (next.slice(0, 7) > horizonYm) break;
+        if (next.slice(0, 7) > currentYm) {
+          obligations.push({ ...base, date: next, isProjected: true });
+        }
+        cur = next;
+      }
+    }
   }
   for (const i of (instRes.data ?? []) as unknown as Array<{
     id: string; name: string; counterparty: string | null;
     installment_amount: number; currency: string; term_months: number;
     paid_count: number; next_due_date: string; status: string;
   }>) {
-    obligations.push({
-      id: i.id, kind: "installment", name: i.name, amount: Number(i.installment_amount),
-      currency: i.currency, date: i.next_due_date, isPaid: i.status === "paid",
-      term: i.term_months, paidCount: i.paid_count, counterparty: i.counterparty,
-    });
+    const base = {
+      id: i.id, kind: "installment" as const, name: i.name,
+      amount: Number(i.installment_amount), currency: i.currency,
+      isPaid: i.status === "paid", term: i.term_months, paidCount: i.paid_count,
+      counterparty: i.counterparty,
+    };
+    obligations.push({ ...base, date: i.next_due_date, isProjected: false });
+    if (i.status !== "paid") {
+      const remaining = Math.max(0, i.term_months - i.paid_count);
+      let cur = i.next_due_date;
+      for (let k = 1; k < remaining && k <= MAX_OCCURRENCES; k++) {
+        const next = stepDate(cur, "monthly");
+        if (!next) break;
+        if (next.slice(0, 7) > horizonYm) break;
+        if (next.slice(0, 7) > currentYm) {
+          obligations.push({ ...base, date: next, isProjected: true });
+        }
+        cur = next;
+      }
+    }
   }
   for (const l of (loansRes.data ?? []) as unknown as Array<{
     id: string; direction: "lent" | "borrowed"; counterparty: string | null;
@@ -150,6 +202,9 @@ export default async function KeuanganPage() {
   );
 
   const goals = (goalsRes.data ?? []) as GoalRow[];
+  // Recurring incomes are projected client-side (RecurringIncomesSection via
+  // projectIncome), so pass the raw rows through — projecting here too would
+  // double-expand every series.
   const incomes = (riRes.data ?? []) as unknown as RecurringIncome[];
 
   return (

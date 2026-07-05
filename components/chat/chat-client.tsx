@@ -264,7 +264,7 @@ export function ChatClient({ orgId }: { orgId: string }) {
           onKeyDown={onKeyDown}
           rows={1}
           placeholder="Tulis pesan… (Enter untuk kirim)"
-          className="max-h-[120px] flex-1 resize-none bg-transparent px-2 py-2 text-sm outline-none placeholder:text-muted-foreground"
+          className="max-h-[120px] flex-1 resize-none bg-transparent px-2 py-2 text-base outline-none placeholder:text-muted-foreground"
         />
         <Button
           type="submit"

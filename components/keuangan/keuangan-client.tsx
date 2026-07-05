@@ -28,6 +28,8 @@ export type Obligation = {
   isLent?: boolean;
   rate?: number | null;
   counterparty?: string | null;
+  /** A projected future occurrence (read-only, no pay/delete). False/absent = the real next occurrence. */
+  isProjected?: boolean;
 };
 
 const TABS = [

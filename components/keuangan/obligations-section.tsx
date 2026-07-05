@@ -8,15 +8,20 @@ import {
   CreditCardIcon,
   HandCoinsIcon,
   PlusIcon,
+  SearchIcon,
   Trash2Icon,
+  XIcon,
 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { GlassCard } from "@/components/glass/glass-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AddObligationSheet } from "@/components/keuangan/add-obligation-sheet";
+import { CollapsibleGroup } from "@/components/keuangan/collapsible-group";
+import { currentYearMonth, defaultGroupOpen, groupByMonthYear, UNDATED_KEY } from "@/lib/keuangan-groups";
 import {
   Sheet,
   SheetContent,
@@ -91,13 +96,41 @@ export function ObligationsSection({
 }) {
   const [filter, setFilter] = React.useState<Filter>("all");
   const [addOpen, setAddOpen] = React.useState(false);
+  const [query, setQuery] = React.useState("");
+  // How many future-month groups are visible before "load more".
+  const [visibleFuture, setVisibleFuture] = React.useState(3);
+
+  const q = query.trim().toLowerCase();
+  const matchesName = (o: Obligation) =>
+    !q ||
+    o.name.toLowerCase().includes(q) ||
+    (o.counterparty ?? "").toLowerCase().includes(q);
 
   const inFilter = (o: Obligation) => filter === "all" || o.kind === filter;
-  const active = obligations
+  const base = obligations.filter(matchesName);
+  const active = base
     .filter((o) => !o.isPaid && inFilter(o))
     .slice()
     .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
-  const done = obligations.filter((o) => o.isPaid && inFilter(o));
+  const done = base.filter((o) => o.isPaid && inFilter(o));
+  const groups = groupByMonthYear(active, (o) => o.date);
+  // While searching, force every month group open so matches in collapsed
+  // future months are actually visible.
+  const searching = q.length > 0;
+
+  // Paginate future month groups (current/past months + undated always shown).
+  const curYm = currentYearMonth();
+  const futureKeys = new Set(
+    groups.filter((g) => g.key !== UNDATED_KEY && g.key > curYm).map((g) => g.key),
+  );
+  const futureList = [...futureKeys].sort();
+  const visibleFutureKeys = new Set(
+    (searching ? futureList : futureList.slice(0, visibleFuture)),
+  );
+  const visibleGroups = groups.filter(
+    (g) => g.key === UNDATED_KEY || g.key <= curYm || visibleFutureKeys.has(g.key),
+  );
+  const hasMoreFuture = !searching && futureList.length > visibleFuture;
 
   return (
     <div className="space-y-3">
@@ -129,22 +162,74 @@ export function ObligationsSection({
         ))}
       </div>
 
+      <div className="relative">
+        <SearchIcon className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          type="text"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Cari tagihan…"
+          className="h-10 pl-9 pr-9"
+        />
+        {query && (
+          <button
+            type="button"
+            onClick={() => setQuery("")}
+            aria-label="Hapus pencarian"
+            className="absolute right-2 top-1/2 grid size-6 -translate-y-1/2 place-items-center rounded-md text-muted-foreground transition hover:bg-muted"
+          >
+            <XIcon className="size-4" />
+          </button>
+        )}
+      </div>
+
       {active.length === 0 ? (
-        <GlassCard className="p-8 text-center text-sm text-muted-foreground">
-          Belum ada tagihan.{" "}
-          {canManage ? "Ketuk +Tambah untuk membuat." : ""}
-        </GlassCard>
+        // Hide the empty card when a search only matches paid ("Selesai")
+        // items — those still render in the section below.
+        done.length === 0 || !searching ? (
+          <GlassCard className="p-8 text-center text-sm text-muted-foreground">
+            {searching ? (
+              <>Tidak ada tagihan cocok dengan “{query.trim()}”.</>
+            ) : (
+              <>
+                Belum ada tagihan.{" "}
+                {canManage ? "Ketuk +Tambah untuk membuat." : ""}
+              </>
+            )}
+          </GlassCard>
+        ) : null
       ) : (
-        <div className="space-y-2">
-          {active.map((o) => (
-            <ObligationCard
-              key={`${o.kind}-${o.id}`}
-              o={o}
-              currency={currency}
-              canPay={canPay}
-              canManage={canManage}
-            />
+        <div className="space-y-4">
+          {visibleGroups.map((g) => (
+            <CollapsibleGroup
+              key={g.key}
+              title={g.label}
+              count={g.items.length}
+              noun="tagihan"
+              defaultOpen={defaultGroupOpen(g.key)}
+              storageKey={`sefine:kewajiban:group:${g.key}`}
+              forceOpen={searching || undefined}
+            >
+              {g.items.map((o) => (
+                <ObligationCard
+                  key={`${o.kind}-${o.id}-${o.date ?? "x"}`}
+                  o={o}
+                  currency={currency}
+                  canPay={canPay}
+                  canManage={canManage}
+                />
+              ))}
+            </CollapsibleGroup>
           ))}
+          {hasMoreFuture && (
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => setVisibleFuture((v) => v + 3)}
+            >
+              Muat bulan berikutnya ({futureList.length - visibleFuture} bulan lagi)
+            </Button>
+          )}
         </div>
       )}
 
@@ -273,6 +358,11 @@ function ObligationCard({
             <Badge variant="secondary" className="text-[0.55rem]">
               {KIND_LABEL[o.kind]}
             </Badge>
+            {o.isProjected && (
+              <Badge variant="secondary" className="text-[0.55rem] text-muted-foreground">
+                Proyeksi
+              </Badge>
+            )}
             {o.kind === "loan" && (
               <Badge variant={o.isLent ? "default" : "secondary"} className="text-[0.55rem]">
                 {o.isLent ? "Meminjamkan" : "Dipinjam"}
@@ -301,33 +391,35 @@ function ObligationCard({
         </div>
       </button>
 
-      <div className="mt-2 flex gap-2">
-        {!o.isPaid && canPay && (
-          <Button variant="outline" size="sm" className="flex-1" onClick={pay} disabled={pending}>
-            <CheckIcon className="size-4" />
-            {o.kind === "loan" ? "Tandai lunas" : "Bayar"}
-          </Button>
-        )}
-        {canManage && (
-          <ConfirmDialog
-            trigger={
-              <Button variant="ghost" size="icon-sm" aria-label="Hapus">
-                <Trash2Icon className="size-4 text-destructive" />
-              </Button>
-            }
-            title={`Hapus ${o.kind === "bill" ? "tagihan" : o.kind === "installment" ? "cicilan" : "pinjaman"} ini?`}
-            description="Data akan dihapus permanen. Transaksi yang sudah dicatat tetap ada."
-            onConfirm={async () => {
-              let r: { error?: string } = {};
-              if (o.kind === "bill") r = await deleteBill(o.id);
-              else if (o.kind === "installment") r = await deleteInstallment(o.id);
-              else r = await deleteLoan(o.id);
-              if (r?.error) toast.error(r.error);
-              else toast.success("Dihapus");
-            }}
-          />
-        )}
-      </div>
+      {!o.isProjected && (
+        <div className="mt-2 flex gap-2">
+          {!o.isPaid && canPay && (
+            <Button variant="outline" size="sm" className="flex-1" onClick={pay} disabled={pending}>
+              <CheckIcon className="size-4" />
+              {o.kind === "loan" ? "Tandai lunas" : "Bayar"}
+            </Button>
+          )}
+          {canManage && (
+            <ConfirmDialog
+              trigger={
+                <Button variant="ghost" size="icon-sm" aria-label="Hapus">
+                  <Trash2Icon className="size-4 text-destructive" />
+                </Button>
+              }
+              title={`Hapus ${o.kind === "bill" ? "tagihan" : o.kind === "installment" ? "cicilan" : "pinjaman"} ini?`}
+              description="Data akan dihapus permanen. Transaksi yang sudah dicatat tetap ada."
+              onConfirm={async () => {
+                let r: { error?: string } = {};
+                if (o.kind === "bill") r = await deleteBill(o.id);
+                else if (o.kind === "installment") r = await deleteInstallment(o.id);
+                else r = await deleteLoan(o.id);
+                if (r?.error) toast.error(r.error);
+                else toast.success("Dihapus");
+              }}
+            />
+          )}
+        </div>
+      )}
 
       <ObligationDetailSheet
         o={o}

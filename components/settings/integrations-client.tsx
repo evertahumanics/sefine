@@ -25,6 +25,7 @@ import {
   addPlatformModel,
   deletePlatformModel,
   setPlatformAiConfig,
+  setPlatformWaConfig,
 } from "@/app/actions/platform";
 import { cn } from "@/lib/utils";
 
@@ -50,24 +51,40 @@ export type WaLink = {
   phone_number_display: string | null;
   status: "pending" | "verified" | "disabled";
 };
+export type WaConfig = {
+  provider: "meta" | "fonnte";
+  has_token: boolean;
+  config: {
+    phone_number_id?: string;
+    verify_token?: string;
+    device?: string;
+    has_app_secret?: boolean;
+    has_webhook_secret?: boolean;
+  } | null;
+};
 
 export function IntegrationsClient({
   ai,
   models,
   isSuperAdmin,
   wa,
+  waConfig,
   webhookUrl,
 }: {
   ai: PlatformAi | null;
   models: PlatformModel[];
   isSuperAdmin: boolean;
   wa: WaLink | null;
+  waConfig: WaConfig | null;
   webhookUrl: string;
 }) {
   return (
     <div className="space-y-4">
       <h1 className="font-heading text-xl font-semibold">Integrasi</h1>
       <WhatsappSection wa={wa} webhookUrl={webhookUrl} />
+      {isSuperAdmin && (
+        <WaProviderSection waConfig={waConfig} wa={wa} webhookUrl={webhookUrl} />
+      )}
       <AiSection ai={ai} models={models} isSuperAdmin={isSuperAdmin} />
     </div>
   );
@@ -165,12 +182,262 @@ function WhatsappSection({
         </div>
       )}
       <div className="mt-3 rounded-lg bg-muted/60 p-2.5 text-[0.7rem] text-muted-foreground">
-        <p className="font-medium text-foreground">Setup WhatsApp Bisnis:</p>
-        <p>Webhook:</p>
+        <p className="font-medium text-foreground">Webhook URL:</p>
         <code className="block break-all rounded bg-background/60 px-2 py-1 font-mono">
           {webhookUrl}
         </code>
-        <p>Set secret Edge Function: WA_VERIFY_TOKEN, WA_APP_SECRET, WA_ACCESS_TOKEN, WA_PHONE_NUMBER_ID.</p>
+        <p>
+          Provider &amp; kredensial WhatsApp (token, dll.) dikonfigurasi admin
+          platform di kartu <span className="font-medium text-foreground">Provider WhatsApp</span>.
+        </p>
+      </div>
+    </GlassCard>
+  );
+}
+
+function WaProviderSection({
+  waConfig,
+  wa,
+  webhookUrl,
+}: {
+  waConfig: WaConfig | null;
+  wa: WaLink | null;
+  webhookUrl: string;
+}) {
+  const [provider, setProvider] = React.useState<"meta" | "fonnte">(
+    waConfig?.provider ?? "fonnte",
+  );
+  const [state, action] = useActionState(setPlatformWaConfig, { error: undefined });
+  const cfg = waConfig?.config ?? {};
+
+  const [testTarget, setTestTarget] = React.useState(
+    wa?.phone_number_display ?? wa?.phone_number ?? "",
+  );
+  const [testing, setTesting] = React.useState(false);
+  const [testResult, setTestResult] = React.useState<
+    { ok: boolean; msg: string } | null
+  >(null);
+
+  React.useEffect(() => {
+    if (state?.error) toast.error(state.error);
+  }, [state]);
+  React.useEffect(() => {
+    if (state?.ok) toast.success("Konfigurasi WhatsApp disimpan");
+  }, [state]);
+
+  async function testSend() {
+    if (!testTarget.trim()) return toast.error("Masukkan nomor tujuan tes.");
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const supabase = createClient();
+      const { data, error } = await supabase.functions.invoke("wa-test", {
+        body: { target: testTarget.trim() },
+      });
+      if (error) throw error;
+      if (data?.ok) {
+        setTestResult({
+          ok: true,
+          msg: `Terkirim ke ${data.target} via ${data.provider}`,
+        });
+      } else {
+        setTestResult({ ok: false, msg: String(data?.error ?? "Gagal") });
+      }
+    } catch (e) {
+      const raw = e instanceof Error ? e.message : "Gagal menghubungi fungsi";
+      setTestResult({
+        ok: false,
+        msg: raw.includes("Failed to fetch")
+          ? "Gagal terhubung — deploy Edge Function 'wa-test' dulu."
+          : raw,
+      });
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  return (
+    <GlassCard className="p-4">
+      <div className="mb-2 flex items-center gap-2">
+        <MessageCircleIcon className="size-5 text-emerald-500" />
+        <p className="text-sm font-medium">Provider WhatsApp</p>
+        {waConfig?.has_token && (
+          <Badge variant="secondary" className="ml-auto text-[0.6rem]">
+            <ShieldCheckIcon className="size-3" /> {waConfig.provider}
+          </Badge>
+        )}
+      </div>
+      <p className="mb-3 text-xs text-muted-foreground">
+        Gateway WhatsApp untuk asisten AI. Token disimpan terenkripsi dan bisa
+        diganti kapan saja. Sekarang Fonnte; WhatsApp resmi via Meta bisa dipakai nanti.
+      </p>
+      <form action={action} className="space-y-3">
+        <div className="space-y-1.5">
+          <Label className="text-xs text-muted-foreground">Provider</Label>
+          <Picker
+            value={provider}
+            placeholder="Provider"
+            options={[
+              { value: "fonnte", label: "Fonnte" },
+              { value: "meta", label: "Meta — WhatsApp Cloud API" },
+            ]}
+            onChange={(v) => setProvider(v)}
+          />
+          <input type="hidden" name="wa_provider" value={provider} />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor="wa-token">
+            Token{" "}
+            {waConfig?.has_token && (
+              <span className="text-xs font-normal text-muted-foreground">
+                (kosongkan jika tidak diubah)
+              </span>
+            )}
+          </Label>
+          <Input
+            id="wa-token"
+            name="wa_token"
+            type="password"
+            placeholder={
+              waConfig?.has_token
+                ? "•••••••• (biarkan kosong untuk mempertahankan)"
+                : "Tempel token Fonnte / access token Meta"
+            }
+            className="h-11"
+          />
+        </div>
+
+        {provider === "fonnte" ? (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="wa-device" className="text-xs text-muted-foreground">
+                Device (opsional)
+              </Label>
+              <Input
+                id="wa-device"
+                name="device"
+                defaultValue={cfg.device ?? ""}
+                placeholder="nomor device Fonnte (opsional)"
+                className="h-11"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="wa-webhook-secret">
+                Webhook Secret{" "}
+                {cfg.has_webhook_secret && (
+                  <span className="text-xs font-normal text-muted-foreground">
+                    (tersimpan — kosongkan jika tidak diubah)
+                  </span>
+                )}
+              </Label>
+              <Input
+                id="wa-webhook-secret"
+                name="webhook_secret"
+                type="password"
+                placeholder={
+                  cfg.has_webhook_secret
+                    ? "••••••••"
+                    : "rahasia acak untuk memverifikasi webhook"
+                }
+                className="h-11"
+              />
+              <p className="text-[0.7rem] text-muted-foreground">
+                Daftarkan webhook Fonnte ke URL ini, sertakan{" "}
+                <code>?k=&lt;secret&gt;</code>:
+              </p>
+              <code className="block break-all rounded bg-background/60 px-2 py-1 font-mono text-[0.7rem]">
+                {webhookUrl}?k=&lt;webhook-secret&gt;
+              </code>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="space-y-1.5">
+              <Label htmlFor="wa-phone-id" className="text-xs text-muted-foreground">
+                Phone Number ID
+              </Label>
+              <Input
+                id="wa-phone-id"
+                name="phone_number_id"
+                defaultValue={cfg.phone_number_id ?? ""}
+                placeholder="Phone Number ID dari Meta App"
+                className="h-11"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="wa-verify-token" className="text-xs text-muted-foreground">
+                Verify Token
+              </Label>
+              <Input
+                id="wa-verify-token"
+                name="verify_token"
+                defaultValue={cfg.verify_token ?? ""}
+                placeholder="token verifikasi webhook Meta"
+                className="h-11"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="wa-app-secret">
+                App Secret{" "}
+                {cfg.has_app_secret && (
+                  <span className="text-xs font-normal text-muted-foreground">
+                    (tersimpan — kosongkan jika tidak diubah)
+                  </span>
+                )}
+              </Label>
+              <Input
+                id="wa-app-secret"
+                name="app_secret"
+                type="password"
+                placeholder={cfg.has_app_secret ? "••••••••" : "App Secret dari Meta App"}
+                className="h-11"
+              />
+            </div>
+          </>
+        )}
+
+        <SubmitButton size="lg" className="h-11 w-full">
+          Simpan konfigurasi
+        </SubmitButton>
+      </form>
+
+      <div className="mt-3 space-y-2 border-t border-border/50 pt-3">
+        <Label htmlFor="wa-test-target" className="text-xs text-muted-foreground">
+          Tes kirim pesan
+        </Label>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            id="wa-test-target"
+            inputMode="tel"
+            placeholder="Nomor tujuan tes (cth. 0812…)"
+            className="h-10"
+            value={testTarget}
+            onChange={(e) => setTestTarget(e.target.value)}
+          />
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={testSend}
+            disabled={testing}
+          >
+            {testing ? "Mengirim…" : "Tes kirim"}
+          </Button>
+        </div>
+        {testResult && (
+          <span
+            className={cn(
+              "text-xs",
+              testResult.ok
+                ? "text-emerald-600 dark:text-emerald-400"
+                : "text-rose-500",
+            )}
+          >
+            {testResult.ok ? "✓ " : "✗ "}
+            {testResult.msg}
+          </span>
+        )}
       </div>
     </GlassCard>
   );

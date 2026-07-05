@@ -4,6 +4,7 @@ import type { Membership } from "@/lib/session";
 import { BottomNav } from "@/components/shell/bottom-nav";
 import { TopBar } from "@/components/shell/top-bar";
 import { LiveRefresh } from "@/components/shell/live-refresh";
+import { PullToRefresh } from "@/components/shell/pull-to-refresh";
 import { QuickAddProvider } from "@/components/transactions/quick-add-provider";
 
 export function MobileShell({
@@ -20,11 +21,13 @@ export function MobileShell({
   return (
     <QuickAddProvider activeOrgId={activeOrgId}>
       <LiveRefresh orgId={activeOrgId} />
-      <div className="relative flex min-h-[100dvh] flex-col">
-        <TopBar activeOrg={activeOrg} memberships={memberships} />
-        <main className="flex-1 px-4 pb-28 pt-4">{children}</main>
-        <BottomNav />
-      </div>
+      <PullToRefresh>
+        <div className="relative flex min-h-[100dvh] flex-col">
+          <TopBar activeOrg={activeOrg} memberships={memberships} />
+          <main className="flex-1 px-4 pb-28 pt-4">{children}</main>
+        </div>
+      </PullToRefresh>
+      <BottomNav />
     </QuickAddProvider>
   );
 }

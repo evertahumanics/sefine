@@ -2,6 +2,7 @@ import {
   IntegrationsClient,
   type PlatformAi,
   type PlatformModel,
+  type WaConfig,
   type WaLink,
 } from "@/components/settings/integrations-client";
 import { requireActiveOrg } from "@/lib/session";
@@ -25,10 +26,15 @@ export default async function IntegrationsPage() {
       .eq("user_id", ctx.userId)
       .maybeSingle(),
   ]);
+  // WA provider config is super-admin only (the RPC raises otherwise).
+  const waCfgRes = ctx.isSuperAdmin
+    ? await supabase.rpc("get_platform_wa_config_safe")
+    : null;
 
   const ai = (aiRes.data?.[0] ?? null) as PlatformAi | null;
   const models = (modelsRes.data ?? []) as PlatformModel[];
   const wa = (waRes.data ?? null) as WaLink | null;
+  const waConfig = (waCfgRes?.data?.[0] ?? null) as WaConfig | null;
   const webhookUrl = `${env.supabaseUrl}/functions/v1/whatsapp-webhook`;
 
   return (
@@ -37,6 +43,7 @@ export default async function IntegrationsPage() {
       models={models}
       isSuperAdmin={ctx.isSuperAdmin}
       wa={wa}
+      waConfig={waConfig}
       webhookUrl={webhookUrl}
     />
   );

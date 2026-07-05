@@ -10,6 +10,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { GlassCard } from "@/components/glass/glass-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -34,6 +35,12 @@ export type BudgetRow = {
   period: string;
 };
 
+const PERIOD: Record<string, string> = {
+  monthly: "Bulanan",
+  weekly: "Mingguan",
+  yearly: "Tahunan",
+};
+
 export function BudgetsClient({
   budgets,
   categories,
@@ -48,6 +55,7 @@ export function BudgetsClient({
   const [open, setOpen] = React.useState(false);
   const [catId, setCatId] = React.useState<string | null>(null);
   const [period, setPeriod] = React.useState("monthly");
+  const [detail, setDetail] = React.useState<BudgetRow | null>(null);
   const [state, action] = useActionState(createBudget, { error: undefined });
 
   React.useEffect(() => {
@@ -136,15 +144,19 @@ export function BudgetsClient({
             const over = b.spent > b.amount;
             return (
               <GlassCard key={b.id} variant="subtle" className="p-3">
-                <div className="flex items-center justify-between">
-                  <div className="min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDetail(b)}
+                    className="min-w-0 flex-1 cursor-pointer rounded-lg px-1 py-0.5 text-left transition hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
                     <p className="truncate text-sm font-medium">
                       {b.name || b.category_name || "Anggaran keseluruhan"}
                     </p>
                     <p className="text-xs text-muted-foreground tabular-nums">
                       {formatCurrency(b.spent, currency)} / {formatCurrency(b.amount, currency)}
                     </p>
-                  </div>
+                  </button>
                   {canManage && (
                     <ConfirmDialog
                       trigger={
@@ -172,6 +184,92 @@ export function BudgetsClient({
           })}
         </div>
       )}
+
+      <BudgetDetailSheet
+        budget={detail}
+        currency={currency}
+        onOpenChange={(o) => !o && setDetail(null)}
+      />
+    </div>
+  );
+}
+
+function BudgetDetailSheet({
+  budget,
+  currency,
+  onOpenChange,
+}: {
+  budget: BudgetRow | null;
+  currency: string;
+  onOpenChange: (open: boolean) => void;
+}) {
+  if (!budget) return null;
+  const amount = Number(budget.amount);
+  const spent = Number(budget.spent);
+  const pct = amount > 0 ? Math.min(100, (spent / amount) * 100) : 0;
+  const over = spent > amount;
+  const sisa = amount - spent;
+
+  return (
+    <Sheet open={!!budget} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="bottom"
+        className="glass-strong inset-x-0 mx-auto max-h-[92dvh] max-w-md overflow-y-auto rounded-b-none rounded-t-3xl p-0"
+      >
+        <SheetHeader className="px-5 pt-5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="secondary" className="text-[0.6rem]">
+              Anggaran
+            </Badge>
+            {over && (
+              <Badge className="bg-rose-500/15 text-[0.6rem] text-rose-500">
+                Melebihi batas
+              </Badge>
+            )}
+          </div>
+          <SheetTitle className="text-lg">
+            {budget.name || budget.category_name || "Anggaran keseluruhan"}
+          </SheetTitle>
+        </SheetHeader>
+
+        <div className="px-5 pb-8 pt-2">
+          <p className="text-xs text-muted-foreground">Terpakai / Batas</p>
+          <p className="font-heading text-3xl font-semibold tabular-nums">
+            {formatCurrency(spent, currency)}{" "}
+            <span className="text-base font-normal text-muted-foreground">
+              / {formatCurrency(amount, currency)}
+            </span>
+          </p>
+
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
+            <div
+              className={cn("h-full rounded-full", over ? "bg-rose-500" : "bg-primary")}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+
+          <div className="mt-4">
+            <DetailRow label="Periode" value={PERIOD[budget.period] ?? budget.period} />
+            <DetailRow label="Kategori" value={budget.category_name ?? "Keseluruhan"} />
+            <DetailRow label="Batas" value={formatCurrency(amount, currency)} />
+            <DetailRow label="Terpakai" value={formatCurrency(spent, currency)} />
+            <DetailRow
+              label={over ? "Kelebihan" : "Sisa"}
+              value={formatCurrency(Math.abs(sisa), currency)}
+            />
+            <DetailRow label="Progress" value={`${Math.round(pct)}%`} />
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-border/40 py-2.5 text-sm last:border-0">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-right font-medium">{value}</span>
     </div>
   );
 }

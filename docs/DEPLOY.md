@@ -4,7 +4,7 @@ Backend = project Supabase **hosted** `hafmdcjnyxmccyucrcia`. Jalankan sekali.
 
 ## 1. Terapkan migrasi database
 
-Ada 10 file (`supabase/migrations/0001…0010`) atau tempel **`supabase/all_in_one.sql`** sekali.
+Ada 14 file (`supabase/migrations/0001…0014`) atau tempel **`supabase/all_in_one.sql`** sekali.
 
 **A. Dashboard (paling cepat):** Supabase Studio → **SQL Editor** → tempel `supabase/all_in_one.sql` → Run. (Idempoten — boleh dijalankan ulang.)
 
@@ -14,7 +14,7 @@ supabase link --project-ref hafmdcjnyxmccyucrcia
 supabase db push
 ```
 
-Ringkasan migrasi: 0001 core (org/RBAC/RLS) · 0002 finance · 0003 tagihan/pinjaman/cicilan/anggaran/target · 0004 AI/WhatsApp · 0005 rekonsiliasi · 0006 tagihan berulang sampai bulan X · 0007 super admin + kredit AI · 0008 base URL provider (9router) · 0009 sesi chat · 0010 pendapatan berulang.
+Ringkasan migrasi: 0001 core (org/RBAC/RLS) · 0002 finance · 0003 tagihan/pinjaman/cicilan/anggaran/target · 0004 AI/WhatsApp · 0005 rekonsiliasi · 0006 tagihan berulang sampai bulan X · 0007 super admin + kredit AI · 0008 base URL provider (9router) · 0009 sesi chat · 0010 pendapatan berulang · 0011 hapus organisasi · 0012 konsistensi akun pembayaran · 0013 pendapatan berulang (nominal variabel) · 0014 provider WhatsApp.
 
 ## 2. Aktifkan Realtime (opsional — refresh dashboard otomatis)
 
@@ -58,22 +58,22 @@ AI (chat + WhatsApp + test) berjalan di Edge Function. Pilih salah satu:
 ```bash
 supabase functions deploy whatsapp-webhook --no-verify-jwt   # WA: no-JWT wajib
 supabase functions deploy ai-chat                            # web chat (verifikasi JWT, default)
-supabase functions deploy ai-test                            # tombol "Tes koneksi"
-supabase secrets set WA_VERIFY_TOKEN=... WA_APP_SECRET=... WA_ACCESS_TOKEN=... WA_PHONE_NUMBER_ID=...
+supabase functions deploy ai-test                            # tombol "Tes koneksi" AI
+supabase functions deploy wa-test                            # tombol "Tes kirim" WhatsApp
 ```
-(`ai-chat`/`ai-test` tidak butuh secret tambahan — `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` otomatis.)
+Tidak perlu `secrets` WhatsApp — sejak migrasi **0014**, provider WA (Meta/Fonnte), token, dan konfigurasi (`phone_number_id`/`verify_token`/`app_secret`/`webhook_secret`) disimpan di tabel `platform_wa_config` (token terenkripsi) dan diatur oleh **super admin** di Pengaturan → Integrasi → **Provider WhatsApp**. (`ai-chat`/`ai-test` memakai `SUPABASE_URL` & `SUPABASE_SERVICE_ROLE_KEY` otomatis.)
 
 **B. Dashboard (web):** editor Dashboard hanya terima **satu file per fungsi**, jadi gunakan versi self-contained di `supabase/dashboard/`:
 - Edge Functions → New function → nama **`ai-test`** → paste `supabase/dashboard/ai-test.ts` → Deploy.
 - nama **`ai-chat`** → paste `supabase/dashboard/ai-chat.ts` → Deploy.
 - (Nama harus persis — app memanggil via nama.) File ini sudah menyertakan header CORS + penanganan preflight.
-- `whatsapp-webhook` self-contained bisa dibuatkan bila dibutuhkan (butuh setup Meta).
+- `whatsapp-webhook` **hanya lewat CLI** (bergantung pada `_shared/whatsapp.ts` untuk provider Meta/Fonnte + verifikasi HMAC) — tidak ada versi Dashboard.
 
 **WhatsApp webhook (di Meta for Developers):**
 ```
-https://hafmdcjnyxmccyucrcia.functions.supabase.co/functions/v1/whatsapp-webhook
+https://hafmdcjnyxmccyucrcia.supabase.co/functions/v1/whatsapp-webhook
 ```
-Verify token = nilai `WA_VERIFY_TOKEN`. Meta GET-verifikasi (`hub.challenge`) lalu kirim pesan.
+Verify token = nilai `verify_token` yang diisi super admin di **Provider WhatsApp** (tabel `platform_wa_config`). Meta GET-verifikasi (`hub.challenge`) lalu kirim pesan. (Fonnte: pakai `webhook_secret` di query `?k=…`.)
 
 ## 7. Verifikasi keamanan (RLS)
 
@@ -96,4 +96,8 @@ select api_key_encrypted from public.platform_ai_config; -- 0 baris (RLS hard-bl
 5. **Chat AI (✨ di TopBar):** sesi tersimpan/lanjut, tombol ＋ percakapan baru, 🕒 riwayat. Coba "Berapa saldo saya?" atau "Catat belanja 25rb".
 6. **Tes koneksi** di Integrasi → Provider AI untuk memastikan key/base URL/model benar.
 7. **Penggunaan kredit AI** (super admin) → token/credit per pengguna tercatat tiap panggilan.
-8. **WhatsApp:** hubungkan nomor di Integrasi → kirim dari WA ke nomor Bisnis — "Berapa saldo saya?", "Catat belanja 25rb GoFood dari OVO" → balas **YA**. Replay pesan sama → tidak duplikat (idempotensi).
+8. **WhatsApp:** (super admin) konfigurasi provider di Integrasi → **Provider WhatsApp** + tes kirim; lalu hubungkan nomor Anda → kirim pesan ke nomor gateway WA — "Berapa saldo saya?", "Catat belanja 25rb GoFood dari OVO" → balas **YA**. Replay pesan sama → tidak duplikat (idempotensi).
+9. **Kelola organisasi** (Pengaturan → Organisasi): dengan ≥2 org, "Aktifkan" / "Hapus" (owner, cascade) / "Keluar" (anggota) — hanya jika bukan org aktif & jumlah org >1.
+10. **Analisis 6 bulan** (bawah Beranda): 3 bulan aktual + 3 bulan proyeksi + callout surplus/"Perlu tambahan".
+11. **Keuangan**: tagihan & pendapatan tampil per bulan ke depan + tombol **"Muat bulan berikutnya"**; tap kartu → **sheet detail**; pendapatan berulang dengan flag **"Nominal bisa berubah"** → "Terima" meminta nominal sebenarnya.
+12. **AI estimasi**: tanyakan "perkiraan pengeluaran/kewajiban saya per bulan", "anggaran saya aman?", "target tabungan saya?" → AI menjawab pakai **estimasi** (bukan saldo). Tool AI: `get_balances`, `get_income_estimate`, `get_expense_estimate`, `get_budget_status`, `get_savings_goals`, `get_spending_summary`, `get_recent_transactions`, `get_upcoming_bills`; konteks juga menyuntik **proyeksi kas bulan depan** (surplus/defisit + "cukup ±N bulan").

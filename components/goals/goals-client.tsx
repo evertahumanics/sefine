@@ -10,6 +10,7 @@ import { SubmitButton } from "@/components/ui/submit-button";
 import { Input } from "@/components/ui/input";
 import { MoneyInput } from "@/components/ui/money-input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { GlassCard } from "@/components/glass/glass-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
@@ -46,6 +47,7 @@ export function GoalsClient({
   const [pending, start] = useTransition();
   const [open, setOpen] = React.useState(false);
   const [amounts, setAmounts] = React.useState<Record<string, string>>({});
+  const [detail, setDetail] = React.useState<GoalRow | null>(null);
   const [state, action] = useActionState(createGoal, { error: undefined });
 
   React.useEffect(() => {
@@ -113,8 +115,12 @@ export function GoalsClient({
                 : 0;
             return (
               <GlassCard key={g.id} variant="subtle" className="p-3">
-                <div className="flex items-center justify-between">
-                  <div className="min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setDetail(g)}
+                    className="min-w-0 flex-1 cursor-pointer rounded-lg px-1 py-0.5 text-left transition hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50"
+                  >
                     <p className="truncate text-sm font-medium">{g.name}</p>
                     <p className="text-xs text-muted-foreground tabular-nums">
                       {formatCurrency(Number(g.current_amount), g.currency || currency)} /{" "}
@@ -125,7 +131,7 @@ export function GoalsClient({
                         target {formatDate(g.target_date)}
                       </p>
                     )}
-                  </div>
+                  </button>
                   {canManage && (
                     <ConfirmDialog
                       trigger={
@@ -190,6 +196,93 @@ export function GoalsClient({
           })}
         </div>
       )}
+
+      <GoalDetailSheet
+        goal={detail}
+        currency={currency}
+        onOpenChange={(o) => !o && setDetail(null)}
+      />
+    </div>
+  );
+}
+
+function GoalDetailSheet({
+  goal,
+  currency,
+  onOpenChange,
+}: {
+  goal: GoalRow | null;
+  currency: string;
+  onOpenChange: (open: boolean) => void;
+}) {
+  if (!goal) return null;
+  const cur = goal.currency || currency;
+  const target = Number(goal.target_amount);
+  const current = Number(goal.current_amount);
+  const pct = target > 0 ? Math.min(100, (current / target) * 100) : 0;
+  const done = goal.is_completed || current >= target;
+  const sisa = Math.max(0, target - current);
+
+  return (
+    <Sheet open={!!goal} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="bottom"
+        className="glass-strong inset-x-0 mx-auto max-h-[92dvh] max-w-md overflow-y-auto rounded-b-none rounded-t-3xl p-0"
+      >
+        <SheetHeader className="px-5 pt-5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="secondary" className="text-[0.6rem]">
+              Target
+            </Badge>
+            {done && (
+              <Badge className="bg-emerald-500/15 text-[0.6rem] text-emerald-600 dark:text-emerald-400">
+                Tercapai
+              </Badge>
+            )}
+          </div>
+          <SheetTitle className="text-lg">{goal.name}</SheetTitle>
+        </SheetHeader>
+
+        <div className="px-5 pb-8 pt-2">
+          <p className="text-xs text-muted-foreground">Terkumpul / Target</p>
+          <p className="font-heading text-3xl font-semibold tabular-nums">
+            {formatCurrency(current, cur)}{" "}
+            <span className="text-base font-normal text-muted-foreground">
+              / {formatCurrency(target, cur)}
+            </span>
+          </p>
+
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted">
+            <div
+              className={cn("h-full rounded-full", done ? "bg-emerald-500" : "bg-primary")}
+              style={{ width: `${pct}%` }}
+            />
+          </div>
+
+          <div className="mt-4">
+            <DetailRow label="Target" value={formatCurrency(target, cur)} />
+            <DetailRow label="Terkumpul" value={formatCurrency(current, cur)} />
+            <DetailRow
+              label={done ? "Surplus" : "Sisa"}
+              value={formatCurrency(sisa, cur)}
+            />
+            <DetailRow
+              label="Target tanggal"
+              value={goal.target_date ? formatDate(goal.target_date) : "—"}
+            />
+            <DetailRow label="Progress" value={`${Math.round(pct)}%`} />
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-border/40 py-2.5 text-sm last:border-0">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-right font-medium">{value}</span>
     </div>
   );
 }

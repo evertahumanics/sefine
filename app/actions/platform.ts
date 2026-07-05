@@ -40,6 +40,42 @@ export async function setPlatformAiConfig(
   return { ok: true };
 }
 
+export async function setPlatformWaConfig(
+  _prev: Result,
+  formData: FormData,
+): Promise<Result> {
+  const ctx = await requireUser();
+  if (!ctx.isSuperAdmin) return { error: "Hanya super admin." };
+  const supabase = await createClient();
+
+  const provider = String(formData.get("wa_provider") ?? "fonnte") as
+    | "meta"
+    | "fonnte";
+  const token = String(formData.get("wa_token") ?? "").trim();
+
+  // Provider-specific, non-token fields. Blank secrets are kept server-side.
+  const config: Record<string, string> =
+    provider === "meta"
+      ? {
+          phone_number_id: String(formData.get("phone_number_id") ?? "").trim(),
+          app_secret: String(formData.get("app_secret") ?? "").trim(),
+          verify_token: String(formData.get("verify_token") ?? "").trim(),
+        }
+      : {
+          device: String(formData.get("device") ?? "").trim(),
+          webhook_secret: String(formData.get("webhook_secret") ?? "").trim(),
+        };
+
+  const { error } = await supabase.rpc("set_platform_wa_config", {
+    p_provider: provider,
+    p_token: token || null,
+    p_config: config,
+  });
+  if (error) return { error: friendly(error.message) };
+  revalidatePath("/settings/integrations", "page");
+  return { ok: true };
+}
+
 export async function addPlatformModel(
   _prev: Result,
   formData: FormData,

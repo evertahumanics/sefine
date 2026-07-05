@@ -36,8 +36,10 @@ import {
   receiveRecurringIncome,
   skipRecurringIncome,
 } from "@/app/actions/recurring";
-import { formatCurrency, formatRelativeDay, toYmd } from "@/lib/format";
+import { formatCurrency, formatDate, formatRelativeDay, toYmd } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { CollapsibleGroup } from "@/components/keuangan/collapsible-group";
+import { currentYearMonth, defaultGroupOpen, groupByMonthYear, UNDATED_KEY } from "@/lib/keuangan-groups";
 
 export type RecurringIncome = {
   id: string;
@@ -51,6 +53,10 @@ export type RecurringIncome = {
   is_amount_variable: boolean;
   account: { id: string; name: string } | null;
   category: { id: string; name: string } | null;
+  /** Occurrence date (base = next_due_date; projected = a future month). */
+  date?: string;
+  /** A projected future occurrence (read-only, no Terima/Lewati/Hapus). */
+  isProjected?: boolean;
 };
 
 const FREQ: Record<string, string> = {
@@ -71,6 +77,41 @@ function dueStatus(next: string) {
   return { label: formatRelativeDay(next), tone: "muted" as const };
 }
 
+/** Max occurrences generated per series (the real next one + projections). */
+const PROJECTION_MAX = 12;
+
+/** Advance a YYYY-MM-DD date by one period of the given frequency. */
+function advancePeriod(freq: string, dateStr: string): string {
+  const d = new Date(dateStr + "T00:00:00");
+  if (freq === "weekly") d.setDate(d.getDate() + 7);
+  else if (freq === "monthly") d.setMonth(d.getMonth() + 1);
+  else if (freq === "yearly") d.setFullYear(d.getFullYear() + 1);
+  else return dateStr; // once / unknown — no advancement
+  return toYmd(d);
+}
+
+/**
+ * Expand an active recurring income into its upcoming occurrences: the real
+ * next due date plus projected future periods (so a monthly salary shows up
+ * under every month going forward). Stops at `end_date` or {@link PROJECTION_MAX}.
+ * The first occurrence is actionable; the rest are read-only projections.
+ */
+function projectIncome(i: RecurringIncome): RecurringIncome[] {
+  const recurring =
+    i.frequency === "weekly" || i.frequency === "monthly" || i.frequency === "yearly";
+  if (!recurring) {
+    return [{ ...i, date: i.next_due_date, isProjected: false }];
+  }
+  const out: RecurringIncome[] = [];
+  let cur = i.next_due_date;
+  for (let n = 0; n < PROJECTION_MAX; n++) {
+    if (i.end_date && cur > i.end_date) break;
+    out.push({ ...i, date: cur, isProjected: n > 0 });
+    cur = advancePeriod(i.frequency, cur);
+  }
+  return out.length ? out : [{ ...i, date: i.next_due_date, isProjected: false }];
+}
+
 export function RecurringIncomesSection({
   incomes,
   currency,
@@ -87,12 +128,32 @@ export function RecurringIncomesSection({
   const [pending, start] = useTransition();
   const [addOpen, setAddOpen] = React.useState(false);
   const [receiveTarget, setReceiveTarget] = React.useState<RecurringIncome | null>(null);
+  const [detail, setDetail] = React.useState<RecurringIncome | null>(null);
+  // How many future-month groups are visible before "load more".
+  const [visibleFuture, setVisibleFuture] = React.useState(3);
 
-  const active = incomes
-    .filter((i) => i.is_active)
+  const dateOf = (i: RecurringIncome) => i.date ?? i.next_due_date;
+  const activeIncomes = incomes.filter((i) => i.is_active);
+  // Expand each active recurring income into its upcoming occurrences so a
+  // monthly salary, for example, appears under every future month.
+  const active = activeIncomes
+    .flatMap(projectIncome)
     .slice()
-    .sort((a, b) => a.next_due_date.localeCompare(b.next_due_date));
+    .sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
   const done = incomes.filter((i) => !i.is_active);
+  const groups = groupByMonthYear(active, dateOf);
+
+  // Paginate future month groups (current/past months + undated always shown).
+  const curYm = currentYearMonth();
+  const futureKeys = groups
+    .filter((g) => g.key !== UNDATED_KEY && g.key > curYm)
+    .map((g) => g.key)
+    .sort();
+  const visibleFutureKeys = new Set(futureKeys.slice(0, visibleFuture));
+  const visibleGroups = groups.filter(
+    (g) => g.key === UNDATED_KEY || g.key <= curYm || visibleFutureKeys.has(g.key),
+  );
+  const hasMoreFuture = futureKeys.length > visibleFuture;
 
   return (
     <div className="space-y-3">
@@ -111,14 +172,28 @@ export function RecurringIncomesSection({
           {canManage ? "Ketuk +Tambah (mis. gaji bulanan)." : ""}
         </GlassCard>
       ) : (
-        <div className="space-y-2">
-          {active.map((i) => {
-            const status = dueStatus(i.next_due_date);
-            const d = new Date(i.next_due_date + "T00:00:00");
+        <div className="space-y-4">
+          {visibleGroups.map((g) => (
+            <CollapsibleGroup
+              key={g.key}
+              title={g.label}
+              count={g.items.length}
+              noun="pendapatan"
+              defaultOpen={defaultGroupOpen(g.key)}
+              storageKey={`sefine:pendapatan:group:${g.key}`}
+            >
+              {g.items.map((i) => {
+            const dateStr = i.date ?? i.next_due_date;
+            const status = dueStatus(dateStr);
+            const d = new Date(dateStr + "T00:00:00");
             const monthShort = new Intl.DateTimeFormat("id-ID", { month: "short" }).format(d);
             return (
-              <GlassCard key={i.id} variant="subtle" className="p-3">
-                <div className="flex items-center gap-3">
+              <GlassCard key={`${i.id}-${dateStr}`} variant="subtle" className="p-3">
+                <button
+                  type="button"
+                  onClick={() => setDetail(i)}
+                  className="flex w-full cursor-pointer items-center gap-3 rounded-lg text-left transition hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
                   <div className="grid w-11 shrink-0 place-items-center rounded-lg border border-emerald-500/30 bg-emerald-500/10 py-1 text-center text-emerald-600 dark:text-emerald-400">
                     <span className="text-base leading-none font-bold">{d.getDate()}</span>
                     <span className="text-[0.6rem] uppercase tracking-wide">{monthShort}</span>
@@ -129,6 +204,11 @@ export function RecurringIncomesSection({
                       <Badge variant="secondary" className="text-[0.55rem]">
                         Pendapatan
                       </Badge>
+                      {i.isProjected && (
+                        <Badge variant="secondary" className="text-[0.55rem] text-muted-foreground">
+                          Proyeksi
+                        </Badge>
+                      )}
                     </div>
                     <p className="truncate text-xs text-muted-foreground">
                       {i.account?.name ?? "Tanpa akun"}
@@ -153,9 +233,9 @@ export function RecurringIncomesSection({
                       {status.label}
                     </Badge>
                   </div>
-                </div>
+                </button>
 
-                {canAct && (
+                {!i.isProjected && canAct && (
                   <div className="mt-2 flex gap-2">
                     <Button
                       variant="outline"
@@ -208,8 +288,19 @@ export function RecurringIncomesSection({
                   </div>
                 )}
               </GlassCard>
-            );
-          })}
+                );
+              })}
+            </CollapsibleGroup>
+          ))}
+          {hasMoreFuture && (
+            <Button
+              variant="outline"
+              className="w-full"
+              onClick={() => setVisibleFuture((v) => v + 3)}
+            >
+              Muat bulan berikutnya ({futureKeys.length - visibleFuture} bulan lagi)
+            </Button>
+          )}
         </div>
       )}
 
@@ -220,19 +311,25 @@ export function RecurringIncomesSection({
           </div>
           <div className="space-y-2 opacity-70">
             {done.map((i) => (
-              <GlassCard key={i.id} variant="subtle" className="flex items-center gap-3 p-3">
-                <span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                  <TrendingUpIcon className="size-5" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium">{i.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {FREQ[i.frequency] ?? i.frequency} · selesai
-                  </p>
-                </div>
-                <span className="shrink-0 text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
-                  +{formatCurrency(Number(i.amount), i.currency || currency)}
-                </span>
+              <GlassCard key={i.id} variant="subtle" className="p-3">
+                <button
+                  type="button"
+                  onClick={() => setDetail(i)}
+                  className="flex w-full cursor-pointer items-center gap-3 rounded-lg text-left transition hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50"
+                >
+                  <span className="grid size-9 shrink-0 place-items-center rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
+                    <TrendingUpIcon className="size-5" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{i.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {FREQ[i.frequency] ?? i.frequency} · selesai
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                    +{formatCurrency(Number(i.amount), i.currency || currency)}
+                  </span>
+                </button>
               </GlassCard>
             ))}
           </div>
@@ -243,6 +340,11 @@ export function RecurringIncomesSection({
         income={receiveTarget}
         currency={currency}
         onOpenChange={(o) => !o && setReceiveTarget(null)}
+      />
+      <IncomeDetailSheet
+        income={detail}
+        currency={currency}
+        onOpenChange={(o) => !o && setDetail(null)}
       />
       <AddRecurringIncomeSheet open={addOpen} onOpenChange={setAddOpen} activeOrgId={activeOrgId} />
     </div>
@@ -443,5 +545,93 @@ function ReceiveIncomeSheet({
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function IncomeDetailSheet({
+  income,
+  currency,
+  onOpenChange,
+}: {
+  income: RecurringIncome | null;
+  currency: string;
+  onOpenChange: (open: boolean) => void;
+}) {
+  if (!income) return null;
+  const occDate = income.date ?? income.next_due_date;
+  const status = dueStatus(occDate);
+  const remaining = income.end_date
+    ? formatDate(income.end_date)
+    : "Tanpa batas";
+
+  return (
+    <Sheet open={!!income} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="bottom"
+        className="glass-strong inset-x-0 mx-auto max-h-[92dvh] max-w-md overflow-y-auto rounded-b-none rounded-t-3xl p-0"
+      >
+        <SheetHeader className="px-5 pt-5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="secondary" className="text-[0.6rem]">
+              Pendapatan
+            </Badge>
+            {!income.is_active ? (
+              <Badge className="bg-muted text-[0.6rem] text-muted-foreground">
+                Selesai
+              </Badge>
+            ) : (
+              <Badge
+                variant="secondary"
+                className={cn(
+                  "text-[0.6rem]",
+                  status.tone === "rose" && "bg-rose-500/15 text-rose-500",
+                  status.tone === "amber" &&
+                    "bg-amber-500/15 text-amber-600 dark:text-amber-400",
+                )}
+              >
+                {status.label}
+              </Badge>
+            )}
+          </div>
+          <SheetTitle className="text-lg">{income.name}</SheetTitle>
+        </SheetHeader>
+
+        <div className="px-5 pb-8 pt-2">
+          <p className="text-xs text-muted-foreground">Jumlah</p>
+          <p className="font-heading text-3xl font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+            {income.is_amount_variable ? "± " : "+"}
+            {formatCurrency(Number(income.amount), income.currency || currency)}
+          </p>
+
+          <div className="mt-4">
+            <DetailRow label="Akun" value={income.account?.name ?? "—"} />
+            <DetailRow label="Kategori" value={income.category?.name ?? "—"} />
+            <DetailRow
+              label="Frekuensi"
+              value={FREQ[income.frequency] ?? income.frequency}
+            />
+            <DetailRow
+              label="Nominal"
+              value={income.is_amount_variable ? "Bisa berubah" : "Tetap"}
+            />
+            <DetailRow label="Jatuh tempo" value={formatDate(occDate)} />
+            <DetailRow label="Berulang sampai" value={remaining} />
+            <DetailRow
+              label="Status"
+              value={income.is_active ? "Aktif" : "Selesai"}
+            />
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-border/40 py-2.5 text-sm last:border-0">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="text-right font-medium">{value}</span>
+    </div>
   );
 }

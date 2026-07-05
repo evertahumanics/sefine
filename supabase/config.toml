@@ -364,6 +364,11 @@ deno_version = 2
 # [edge_runtime.secrets]
 # secret_key = "env(SECRET_VALUE)"
 
+# WhatsApp webhook is called by external providers (Fonnte/Meta) with no JWT —
+# verification happens inside the function (Fonnte ?k= secret / Meta HMAC).
+[functions.whatsapp-webhook]
+verify_jwt = false
+
 [analytics]
 enabled = true
 port = 54327
