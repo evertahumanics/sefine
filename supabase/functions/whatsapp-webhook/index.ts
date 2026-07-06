@@ -14,7 +14,7 @@ import {
 } from "../_shared/whatsapp.ts";
 import { runAgent } from "../_shared/ai/agent.ts";
 import { getPlatformConfig, getProvider } from "../_shared/ai/factory.ts";
-import { getBalances, getExpenseEstimate, getIncomeEstimate, getSpendingSummary, getUpcomingBills, executeCreateTransaction } from "../_shared/ai/tools.ts";
+import { getBalances, getExpenseEstimate, getIncomeEstimate, getRecentTransactions, getSpendingSummary, getUpcomingBills, executeCreateTransaction } from "../_shared/ai/tools.ts";
 
 // deno-lint-ignore no-explicit-any
 function json(body: any, status = 200): Response {
@@ -22,6 +22,36 @@ function json(body: any, status = 200): Response {
     status,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+/** Readable bulleted list of the 3 latest transactions — attached to a
+ *  "recorded" reply as proof the insert actually persisted. */
+async function recentList(
+  // deno-lint-ignore no-explicit-any
+  supabase: any,
+  orgId: string,
+): Promise<string> {
+  // deno-lint-ignore no-explicit-any
+  let arr: any[] = [];
+  try {
+    const raw = await getRecentTransactions(supabase, orgId, { limit: 3 });
+    arr = (JSON.parse(raw).transactions ?? []) as any[];
+  } catch {
+    /* ignore */
+  }
+  if (!arr.length) return "(belum ada transaksi)";
+  return arr
+    .map((t: any, i: number) => {
+      const sign = t.type === "income" ? "+" : t.type === "expense" ? "-" : "";
+      const rp = Number(t.amount ?? 0).toLocaleString("id-ID");
+      const label =
+        t.description ||
+        t.category?.name ||
+        (t.type === "income" ? "Pemasukan" : "Pengeluaran");
+      const acc = t.account?.name ? ` (${t.account.name})` : "";
+      return `${i + 1}. ${sign}Rp ${rp} — ${label}${acc}`;
+    })
+    .join("\n");
 }
 
 Deno.serve(async (req) => {
@@ -147,7 +177,9 @@ async function handleInbound(payload: any, provider: WaProvider, wa: WaResolvedC
     if (pending && pending.action_type === "create_transaction") {
       const res = await executeCreateTransaction(supabase, userId, orgId, pending.payload);
       await supabase.from("ai_pending_actions").delete().eq("id", pending.id);
-      const reply = res.ok ? "✅ Tercatat! Transaksi berhasil disimpan." : `⚠️ Gagal mencatat: ${res.error}`;
+      const reply = res.ok
+        ? `✅ Tercatat!\n\n3 transaksi terakhir:\n${await recentList(supabase, orgId)}`
+        : `⚠️ Gagal mencatat: ${res.error}`;
       await send(from, reply);
       await persistTurn(supabase, orgId, userId, inbound.messageId, text, reply);
       return;
@@ -158,6 +190,42 @@ async function handleInbound(payload: any, provider: WaProvider, wa: WaResolvedC
     await send(from, "Oke, dibatalkan. 👍");
     await persistTurn(supabase, orgId, userId, inbound.messageId, text, "Dibatalkan.");
     return;
+  }
+
+  // Numeric reply while a create_transaction is pending → pick that source
+  // account (1-based index from the list shown) and record immediately.
+  const numMatch = text.trim().match(/^(\d{1,3})$/);
+  if (numMatch) {
+    const { data: pending } = await supabase
+      .from("ai_pending_actions")
+      .select("id,action_type,payload")
+      .eq("user_id", userId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (pending && pending.action_type === "create_transaction") {
+      // deno-lint-ignore no-explicit-any
+      const accounts = ((pending.payload as any)?._accounts ?? []) as { id: string; name: string }[];
+      if (accounts.length) {
+        const num = parseInt(numMatch[1], 10);
+        const pick = accounts[num - 1];
+        if (pick) {
+          // deno-lint-ignore no-explicit-any
+          const payload: any = { ...pending.payload };
+          delete payload._accounts;
+          const res = await executeCreateTransaction(supabase, userId, orgId, { ...payload, account_name: pick.name });
+          await supabase.from("ai_pending_actions").delete().eq("id", pending.id);
+          const reply = res.ok
+            ? `✅ Tercatat dari ${pick.name}!\n\n3 transaksi terakhir:\n${await recentList(supabase, orgId)}`
+            : `⚠️ Gagal mencatat: ${res.error}`;
+          await send(from, reply);
+          await persistTurn(supabase, orgId, userId, inbound.messageId, text, reply);
+          return;
+        }
+        await send(from, `Nomor di luar daftar. Pilih 1–${accounts.length} atau balas *YA*.`);
+        return;
+      }
+    }
   }
 
   // Platform AI config (managed by super admin).
@@ -208,7 +276,7 @@ async function handleInbound(payload: any, provider: WaProvider, wa: WaResolvedC
       : "Tidak ada tagihan jatuh tempo dalam 7 hari.",
     active.systemPromptExtra ?? "",
     `PENTING — bedakan istilah (panggil tool yang tepat, jangan mengarang angka): 'saldo/uang saya' = get_balances. 'pendapatan/pemasukan/gaji' = ESTIMASI get_income_estimate. 'uang masuk/keluar bulan ini' = transaksi aktual get_spending_summary. 'pengeluaran/kewajiban/tagihan/cicilan rutin' = ESTIMASI get_expense_estimate. 'anggaran/budget/batas' = get_budget_status. 'target/tabungan/goal' = get_savings_goals.`,
-    `Untuk mencatat transaksi, panggil tool create_transaction (akan meminta konfirmasi pengguna).`,
+    `PENCATATAN: hanya bilang 'tercatat/berhasil' SETELAH tool create_transaction mengembalikan 'Berhasil' — dan transaksi HARUS muncul di 3 transaksi terakhir yang dilampirkan. Jika belum panggil tool atau 'GAGAL', JANGAN bilang tercatat; sampaikan gagal + sebab. Pengeluaran minta konfirmasi (balas YA atau nomor rekening); pemasukan langsung tercatat. Selalu sertakan 3 transaksi terakhir sebagai bukti.`,
   ].join("\n");
 
   // Recent history.

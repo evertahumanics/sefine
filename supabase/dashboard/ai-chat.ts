@@ -329,7 +329,10 @@ async function runAgent(args: {
       if (b.type !== "tool_use") continue;
       if (b.name === "create_transaction") {
         const r = await executeCreateTransaction(args.supabase, args.userId, args.orgId, b.input as Parameters<typeof executeCreateTransaction>[3]);
-        toolResults.push({ type: "tool_result", tool_use_id: b.id, content: r.ok ? "Berhasil dicatat." : `Gagal: ${r.error}` });
+        const content = r.ok
+          ? `Berhasil dicatat (id: ${r.id ?? "-"}). Bukti — 3 transaksi terakhir: ${await getRecentTransactions(args.supabase, args.orgId, { limit: 3 })}`
+          : `GAGAL mencatat: ${r.error}. Transaksi TIDAK tersimpan — beri tahu pengguna bahwa pencatatan GAGAL beserta sebabnya; JANGAN bilang "tercatat".`;
+        toolResults.push({ type: "tool_result", tool_use_id: b.id, content });
         continue;
       }
       const exec = readExecutors[b.name];
@@ -393,7 +396,7 @@ Deno.serve(async (req) => {
     ctxBills.bills?.length ? `Tagihan dekat jatuh tempo: ${ctxBills.bills.map((x: { name: string; amount: number }) => `${x.name} (Rp ${Number(x.amount).toLocaleString("id-ID")})`).join("; ")}.` : "Tidak ada tagihan jatuh tempo 7 hari.",
     active.systemPromptExtra ?? "",
     "PENTING — bedakan istilah (panggil tool yang tepat, jangan mengarang angka): 'saldo/uang saya' = get_balances. 'pendapatan/pemasukan/gaji' = ESTIMASI get_income_estimate. 'uang masuk/keluar bulan ini' = transaksi aktual get_spending_summary. 'pengeluaran/kewajiban/tagihan/cicilan rutin' = ESTIMASI get_expense_estimate. 'anggaran/budget/batas' = get_budget_status. 'target/tabungan/goal' = get_savings_goals.",
-    "Untuk mencatat transaksi, panggil tool create_transaction.",
+    "PENCATATAN: hanya bilang 'tercatat/berhasil' SETELAH tool create_transaction mengembalikan 'Berhasil' — dan transaksi HARUS muncul di 3 transaksi terakhir yang dilampirkan sebagai bukti. Jika tool belum dipanggil atau mengembalikan 'GAGAL', JANGAN bilang tercatat; sampaikan kegagalan + sebabnya. Selalu sertakan 3 transaksi terakhir saat menyebut transaksi tercatat.",
   ].join("\n");
 
   let rowsQuery = supabase.from("ai_messages").select("role,content").order("created_at", { ascending: false }).limit(8);

@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 
 import { GlassCard } from "@/components/glass/glass-card";
+import { Secret, SecretProvider, SecretToggle } from "@/components/privacy/secret";
 import { AnalysisSection } from "@/components/dashboard/analysis-section";
 import {
   TransactionList,
@@ -148,11 +149,15 @@ export default async function HomePage() {
   });
 
   return (
+    <SecretProvider>
     <div className="space-y-4">
       <div>
-        <p className="text-xs text-muted-foreground">Total saldo</p>
+        <div className="flex items-center gap-1">
+          <p className="text-xs text-muted-foreground">Total saldo</p>
+          <SecretToggle />
+        </div>
         <p className="font-heading text-3xl font-semibold tracking-tight tabular-nums">
-          {formatCurrency(totalBalance, currency)}
+          <Secret value={formatCurrency(totalBalance, currency)} />
         </p>
         <p className="mt-1 text-xs text-muted-foreground">
           {accounts.length} rekening · {currency}
@@ -195,7 +200,7 @@ export default async function HomePage() {
                   </p>
                 </div>
                 <span className="shrink-0 text-sm font-semibold tabular-nums">
-                  {formatCurrency(Number(b.amount), b.currency || currency)}
+                  <Secret value={formatCurrency(Number(b.amount), b.currency || currency)} />
                 </span>
               </div>
             ))}
@@ -216,7 +221,7 @@ export default async function HomePage() {
                 <div className="flex items-center justify-between text-xs">
                   <span className="text-muted-foreground">{name}</span>
                   <span className="font-medium tabular-nums">
-                    {formatCurrency(value, currency)}
+                    <Secret value={formatCurrency(value, currency)} />
                   </span>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -265,6 +270,7 @@ export default async function HomePage() {
 
       <AnalysisSection analysis={analysis} currency={currency} />
     </div>
+    </SecretProvider>
   );
 }
 
@@ -294,7 +300,9 @@ function StatCard({
         </span>
         <span className="text-[0.7rem] text-muted-foreground">{label}</span>
       </div>
-      <p className="mt-1.5 text-lg font-semibold tabular-nums">{value}</p>
+      <p className="mt-1.5 text-lg font-semibold tabular-nums">
+        <Secret value={value} />
+      </p>
     </GlassCard>
   );
 }

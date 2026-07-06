@@ -11,12 +11,20 @@ import {
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { GlassCard } from "@/components/glass/glass-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { AdNativeCard } from "@/components/ads/ad-native-card";
 import { EditTransactionSheet } from "@/components/transactions/edit-transaction-sheet";
 import { deleteTransaction } from "@/app/actions/finance";
 import { formatCurrency, formatRelativeDay } from "@/lib/format";
+import { Secret } from "@/components/privacy/secret";
 import { cn } from "@/lib/utils";
 
 export type TxRow = {
@@ -46,6 +54,7 @@ export function TransactionList({
 }) {
   const [editing, setEditing] = React.useState<TxRow | null>(null);
   const [editOpen, setEditOpen] = React.useState(false);
+  const [detail, setDetail] = React.useState<TxRow | null>(null);
 
   function openEdit(t: TxRow) {
     setEditing(t);
@@ -94,7 +103,7 @@ export function TransactionList({
                       : "text-muted-foreground",
                 )}
               >
-                {formatCurrency(net)}
+                <Secret value={formatCurrency(net)} />
               </span>
             </div>
             <GlassCard className="p-0">
@@ -105,6 +114,7 @@ export function TransactionList({
                   canDelete={canDelete}
                   last={i === items.length - 1}
                   onEdit={() => openEdit(t)}
+                  onOpenDetail={() => setDetail(t)}
                 />
               ))}
             </GlassCard>
@@ -119,6 +129,17 @@ export function TransactionList({
         open={editOpen}
         onOpenChange={setEditOpen}
       />
+
+      <TransactionDetailSheet
+        tx={detail}
+        canDelete={canDelete}
+        open={!!detail}
+        onOpenChange={(o) => !o && setDetail(null)}
+        onEdit={(t) => {
+          setDetail(null);
+          openEdit(t);
+        }}
+      />
     </div>
   );
 }
@@ -128,11 +149,13 @@ function Row({
   canDelete,
   last,
   onEdit,
+  onOpenDetail,
 }: {
   t: TxRow;
   canDelete: boolean;
   last: boolean;
   onEdit: () => void;
+  onOpenDetail: () => void;
 }) {
   const isIncome = t.type === "income";
   const isExpense = t.type === "expense";
@@ -153,38 +176,43 @@ function Row({
         !last && "border-b border-border/50",
       )}
     >
-      <span
-        className={cn(
-          "grid size-9 shrink-0 place-items-center rounded-full",
-          isIncome
-            ? "bg-emerald-500/15 text-emerald-500"
-            : isExpense
-              ? "bg-rose-500/15 text-rose-500"
-              : "bg-primary/15 text-primary",
-        )}
+      <button
+        type="button"
+        onClick={onOpenDetail}
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left transition hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/50"
       >
-        <Icon className="size-4" />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">{title}</p>
-        <p className="truncate text-xs text-muted-foreground">
-          {t.account?.name}
-          {t.category ? ` · ${t.category.name}` : ""}
-        </p>
-      </div>
-      <span
-        className={cn(
-          "shrink-0 text-sm font-semibold tabular-nums",
-          isIncome
-            ? "text-emerald-500"
-            : isExpense
-              ? "text-rose-500"
-              : "text-foreground",
-        )}
-      >
-        {isIncome ? "+" : isExpense ? "-" : ""}
-        {formatCurrency(Number(t.amount))}
-      </span>
+        <span
+          className={cn(
+            "grid size-9 shrink-0 place-items-center rounded-full",
+            isIncome
+              ? "bg-emerald-500/15 text-emerald-500"
+              : isExpense
+                ? "bg-rose-500/15 text-rose-500"
+                : "bg-primary/15 text-primary",
+          )}
+        >
+          <Icon className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium">{title}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {t.account?.name}
+            {t.category ? ` · ${t.category.name}` : ""}
+          </p>
+        </div>
+        <span
+          className={cn(
+            "shrink-0 text-sm font-semibold tabular-nums",
+            isIncome
+              ? "text-emerald-500"
+              : isExpense
+                ? "text-rose-500"
+                : "text-foreground",
+          )}
+        >
+          <Secret value={`${isIncome ? "+" : isExpense ? "-" : ""}${formatCurrency(Number(t.amount))}`} />
+        </span>
+      </button>
       {canDelete && (
         <div className="flex shrink-0 items-center">
           <Button
@@ -215,6 +243,112 @@ function Row({
           />
         </div>
       )}
+    </div>
+  );
+}
+
+function TransactionDetailSheet({
+  tx,
+  canDelete,
+  open,
+  onOpenChange,
+  onEdit,
+}: {
+  tx: TxRow | null;
+  canDelete: boolean;
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  onEdit: (t: TxRow) => void;
+}) {
+  const isIncome = tx?.type === "income";
+  const isExpense = tx?.type === "expense";
+  const typeLabel = isIncome ? "Pemasukan" : isExpense ? "Pengeluaran" : "Transfer";
+  const title = tx ? tx.description || tx.category?.name || typeLabel : "";
+  const dateLabel = tx
+    ? new Intl.DateTimeFormat("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }).format(new Date(tx.transaction_date + "T00:00:00"))
+    : "—";
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side="bottom"
+        className="glass-strong inset-x-0 mx-auto max-w-md rounded-b-none rounded-t-3xl p-0"
+      >
+        <SheetHeader className="px-5 pt-5">
+          <Badge variant="secondary" className="w-fit text-[0.6rem]">
+            {typeLabel}
+          </Badge>
+          <SheetTitle className="text-lg">{title}</SheetTitle>
+        </SheetHeader>
+
+        <div className="px-5 pb-8 pt-2">
+          <p className="text-xs text-muted-foreground">Jumlah</p>
+          <p
+            className={cn(
+              "font-heading text-3xl font-semibold tabular-nums",
+              isIncome && "text-emerald-500",
+              isExpense && "text-rose-500",
+            )}
+          >
+            <Secret value={`${isIncome ? "+" : isExpense ? "-" : ""}${tx ? formatCurrency(Number(tx.amount)) : ""}`} />
+          </p>
+
+          <div className="mt-4">
+            <DetailRow label="Tanggal" value={dateLabel} />
+            <DetailRow label="Rekening" value={tx?.account?.name ?? "—"} />
+            <DetailRow label="Kategori" value={tx?.category?.name ?? "—"} />
+            <DetailRow label="Keterangan" value={tx?.description?.trim() || "—"} />
+          </div>
+
+          {canDelete && tx && (
+            <div className="mt-5 flex gap-2">
+              <Button
+                variant="outline"
+                size="lg"
+                className="h-11 flex-1"
+                onClick={() => onEdit(tx)}
+              >
+                <PencilIcon className="size-4" /> Edit
+              </Button>
+              <ConfirmDialog
+                trigger={
+                  <Button
+                    variant="ghost"
+                    size="lg"
+                    className="h-11 flex-1 text-destructive hover:text-destructive"
+                  >
+                    <Trash2Icon className="size-4" /> Hapus
+                  </Button>
+                }
+                title="Hapus transaksi?"
+                description="Tindakan ini tidak bisa dibatalkan."
+                onConfirm={async () => {
+                  if (!tx) return;
+                  const r = await deleteTransaction(tx.id);
+                  if (r?.error) toast.error(r.error);
+                  else {
+                    toast.success("Transaksi dihapus");
+                    onOpenChange(false);
+                  }
+                }}
+              />
+            </div>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function DetailRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 border-b border-border/40 py-2.5 text-sm last:border-0">
+      <span className="text-muted-foreground">{label}</span>
+      <span className="max-w-[65%] truncate text-right font-medium">{value}</span>
     </div>
   );
 }

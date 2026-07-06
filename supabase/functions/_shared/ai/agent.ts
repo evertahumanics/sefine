@@ -2,6 +2,7 @@ import type { AiProvider, ContentBlock, ProviderConfig } from "./provider.ts";
 import {
   TOOL_DEFS,
   executeCreateTransaction,
+  getRecentTransactions,
   readExecutors,
   summarizeCreate,
 } from "./tools.ts";
@@ -76,21 +77,35 @@ export async function runAgent(args: {
       if (b.type !== "tool_use") continue;
 
       if (b.name === "create_transaction") {
-        if (args.autoConfirm) {
-          const r = await executeCreateTransaction(args.supabase, args.userId, args.orgId, b.input as Parameters<typeof executeCreateTransaction>[3]);
-          toolResults.push({
-            type: "tool_result",
-            tool_use_id: b.id,
-            content: r.ok ? "Berhasil dicatat." : `Gagal: ${r.error}`,
-          });
+        const input = b.input as Parameters<typeof executeCreateTransaction>[3];
+        // Income never requires confirmation (only expenses do). autoConfirm
+        // (web chat) also records immediately.
+        const skipConfirm = args.autoConfirm || input.type === "income";
+        if (skipConfirm) {
+          const r = await executeCreateTransaction(args.supabase, args.userId, args.orgId, input);
+          // Ground the confirmation in real data: on success, attach the 3
+          // latest transactions as proof; on failure, forbid claiming success.
+          const content = r.ok
+            ? `Berhasil dicatat (id: ${r.id ?? "-"}). Bukti — 3 transaksi terakhir organisasi: ${await getRecentTransactions(args.supabase, args.orgId, { limit: 3 })}`
+            : `GAGAL mencatat: ${r.error}. Transaksi TIDAK tersimpan — beri tahu pengguna bahwa pencatatan GAGAL beserta sebabnya; JANGAN bilang "tercatat".`;
+          toolResults.push({ type: "tool_result", tool_use_id: b.id, content });
           continue;
         }
+        // Expense on a confirm-required channel (WhatsApp): list the org's
+        // accounts so the user can reply with a number to pick the source.
+        const { data: accs } = await args.supabase
+          .from("accounts")
+          .select("id,name")
+          .eq("organization_id", args.orgId)
+          .eq("is_archived", false)
+          .order("name");
+        const accounts = (accs ?? []) as { id: string; name: string }[];
         return {
           outcome: {
             kind: "confirm",
             toolName: b.name,
-            input: b.input,
-            prompt: summarizeCreate(b.input as Parameters<typeof summarizeCreate>[0]),
+            input: { ...input, _accounts: accounts },
+            prompt: summarizeCreate(input, accounts),
           },
           inputTokens,
           outputTokens,

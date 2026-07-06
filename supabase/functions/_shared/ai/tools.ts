@@ -633,16 +633,38 @@ export async function executeCreateTransaction(
   return { ok: true, id: data.id };
 }
 
-export function summarizeCreate(input: {
-  type: "income" | "expense";
-  amount: number;
-  account_name?: string;
-  description?: string;
-}): string {
+export function summarizeCreate(
+  input: {
+    type: "income" | "expense";
+    amount: number;
+    account_name?: string;
+    description?: string;
+  },
+  accounts?: { id: string; name: string }[],
+): string {
   const type = input.type === "income" ? "pemasukan" : "pengeluaran";
   const amt = Number(input.amount ?? 0).toLocaleString("id-ID");
   const parts = [`Catat ${type} sebesar Rp ${amt}`];
   if (input.description) parts.push(`untuk "${input.description}"`);
-  if (input.account_name) parts.push(`dari ${input.account_name}`);
-  return parts.join(" ") + "? Balas *YA* untuk konfirmasi.";
+  const head = parts.join(" ");
+
+  if (!accounts?.length) {
+    if (input.account_name) {
+      return `${head} dari ${input.account_name}? Balas *YA* untuk konfirmasi.`;
+    }
+    return `${head}? Balas *YA* untuk konfirmasi.`;
+  }
+
+  // Mark the account that would be used (name match > first) as "(dipilih)".
+  const want = String(input.account_name ?? "").toLowerCase();
+  const chosenIdx = accounts.findIndex(
+    (a) =>
+      want &&
+      (a.name.toLowerCase() === want || a.name.toLowerCase().includes(want)),
+  );
+  const idx = chosenIdx >= 0 ? chosenIdx : 0;
+  const lines = accounts.map(
+    (a, i) => `${i + 1}. ${a.name}${i === idx ? " (dipilih)" : ""}`,
+  );
+  return `${head}.\nRekening sumber:\n${lines.join("\n")}\nBalas *YA* atau nomor rekening lain.`;
 }

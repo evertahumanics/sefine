@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 
 import { GlassCard } from "@/components/glass/glass-card";
+import { Secret } from "@/components/privacy/secret";
 import { formatCompactCurrency, formatCurrency } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Analysis, MonthPoint } from "@/lib/analysis";
@@ -125,12 +126,18 @@ export function AnalysisSection({
               {deficit ? "Perlu tambahan" : "Proyeksi surplus"}
             </p>
             <p className="font-heading text-xl font-semibold tabular-nums">
-              {formatCurrency(gap, currency)}
+              <Secret value={formatCurrency(gap, currency)} />
             </p>
             <p className="text-[0.7rem] opacity-80">
-              {deficit
-                ? `≈ ${formatCompactCurrency(perMonth, currency)}/bln agar semua kewajiban tertutup`
-                : "Sisa setelah semua kewajiban — bisa ditabung/diinvestasikan"}
+              {deficit ? (
+                <>
+                  {"≈ "}
+                  <Secret value={formatCompactCurrency(perMonth, currency)} />
+                  /bln agar semua kewajiban tertutup
+                </>
+              ) : (
+                "Sisa setelah semua kewajiban — bisa ditabung/diinvestasikan"
+              )}
             </p>
           </div>
         </div>
@@ -168,11 +175,11 @@ function MonthRow({ p, currency }: { p: MonthPoint; currency: string }) {
         <span className="flex items-center gap-2 tabular-nums">
           <span className="inline-flex items-center gap-0.5 text-emerald-600 dark:text-emerald-400">
             <TrendingUpIcon className="size-3" />
-            {formatCompactCurrency(p.income, currency)}
+            <Secret value={formatCompactCurrency(p.income, currency)} />
           </span>
           <span className="inline-flex items-center gap-0.5 text-rose-500">
             <TrendingDownIcon className="size-3" />
-            {formatCompactCurrency(p.expense, currency)}
+            <Secret value={formatCompactCurrency(p.expense, currency)} />
           </span>
         </span>
       </div>
@@ -210,7 +217,7 @@ function Stat({
           tone === "amber" && "text-amber-600 dark:text-amber-400",
         )}
       >
-        {value}
+        <Secret value={value} />
       </p>
     </div>
   );

@@ -109,7 +109,7 @@ Deno.serve(async (req) => {
       : "Tidak ada tagihan jatuh tempo dalam 7 hari.",
     active.systemPromptExtra ?? "",
     "PENTING — bedakan istilah (panggil tool yang tepat, jangan mengarang angka): 'saldo/uang saya' = get_balances. 'pendapatan/pemasukan/gaji' = ESTIMASI get_income_estimate. 'uang masuk/keluar bulan ini' = transaksi aktual get_spending_summary. 'pengeluaran/kewajiban/tagihan/cicilan rutin' = ESTIMASI get_expense_estimate. 'anggaran/budget/batas' = get_budget_status. 'target/tabungan/goal' = get_savings_goals.",
-    "Untuk mencatat transaksi, panggil tool create_transaction.",
+    "PENCATATAN: hanya bilang 'tercatat/berhasil' SETELAH tool create_transaction mengembalikan 'Berhasil' — dan transaksi HARUS muncul di 3 transaksi terakhir yang dilampirkan sebagai bukti. Jika tool belum dipanggil atau mengembalikan 'GAGAL', JANGAN bilang tercatat; sampaikan kegagalan + sebabnya. Selalu sertakan 3 transaksi terakhir saat menyebut transaksi tercatat.",
   ].join("\n");
 
   let rowsQuery = supabase
