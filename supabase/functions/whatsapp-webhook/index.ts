@@ -61,6 +61,11 @@ Deno.serve(async (req) => {
 
   const raw = await req.text();
   const sigOk = await provider.verifyInbound(raw, req.headers, url, wa);
+  console.log(
+    "[wa-webhook]", wa.provider, "verify=", sigOk,
+    "k_present=", url.searchParams.has("k"),
+    "hub_sig=", req.headers.get("X-Hub-Signature-256") ? "yes" : "no",
+  );
   if (!sigOk) return json({ error: "invalid signature" }, 401);
 
   // deno-lint-ignore no-explicit-any
@@ -79,6 +84,10 @@ Deno.serve(async (req) => {
 // deno-lint-ignore no-explicit-any
 async function handleInbound(payload: any, provider: WaProvider, wa: WaResolvedConfig) {
   const inbound = provider.parseInbound(payload);
+  console.log(
+    "[wa-webhook] inbound",
+    inbound ? `from=${inbound.from} text="${inbound.text?.slice(0, 40)}"` : "(unparseable)",
+  );
   if (!inbound || !inbound.text) return;
 
   const supabase = serviceClient();

@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { DeleteIcon, LockIcon } from "lucide-react";
+import { DeleteIcon, LoaderCircleIcon, LockIcon } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -156,13 +156,20 @@ function LockScreen({
         </KeypadButton>
       </div>
 
-      <button
-        type="button"
-        onClick={() => void requestPasscodeReset()}
-        className="mt-7 text-sm text-muted-foreground transition hover:text-foreground"
-      >
-        Lupa passcode?
-      </button>
+      {checking ? (
+        <div className="mt-7 flex items-center gap-2 text-sm text-muted-foreground">
+          <LoaderCircleIcon className="size-4 animate-spin" />
+          Memeriksa…
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={() => void requestPasscodeReset()}
+          className="mt-7 text-sm text-muted-foreground transition hover:text-foreground"
+        >
+          Lupa passcode?
+        </button>
+      )}
     </div>
   );
 }
