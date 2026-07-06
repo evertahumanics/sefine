@@ -14,6 +14,16 @@ Panduan ini hanya untuk **frontend Next.js**. Backend (database, Auth, RLS, Edge
 
 ---
 
+## 0.5 Region: samakan dengan Supabase (penting untuk performa)
+
+`vercel.json` di repo sudah set **`regions: ["sin1"]`** (Singapore). Default Vercel = US-East (`iad1`); kalau Supabase Anda di Singapore tapi Vercel di US-East, **setiap query server menyeberang Pasifik** (~150–200ms/round-trip × beberapa query/halaman → app terasa sangat lambat).
+
+- Supabase **Singapore** → biarkan `sin1` (sudah default).
+- Supabase region lain → ubah `vercel.json` ke kode region terdekat: Tokyo `hnd1`, Mumbai `bom1`, Seoul `icn1`, US-East `iad1`, dsb.
+- Setelah ubah `vercel.json` → **redeploy** (Production).
+
+> Catatan: middleware Next (`proxy.ts`) tetap berjalan global di Edge (dekat user); hanya serverless functions (server components/actions) yang dipindah ke region ini. Edge Functions AI/WhatsApp tetap di Supabase (region-nya sendiri).
+
 ## 1. Environment Variables (wajib sebelum build)
 
 Di Vercel → **Settings → Environment Variables**, tambahkan untuk **Production** dan **Preview** (keduanya, karena `NEXT_PUBLIC_*` di-inline saat build):
@@ -100,8 +110,9 @@ Vercel → **Settings → Domains** → tambah domain → ikuti instruksi DNS. S
 
 ---
 
-## 6. Catatan teknis (kenapa ini berjalan tanpa konfigurasi tambahan)
+## 6. Catatan teknis
 
+- **`vercel.json`** menetapkan `regions: ["sin1"]` (Singapore) supaya serverless berdekatan dengan Supabase — lihat §0.5. Selain region, Vercel auto-detect Next.js (tidak perlu config lain).
 - **`proxy.ts` = middleware Next 16.** Vercel menjalankannya di Edge runtime otomatis (refresh sesi Supabase + redirect optimis). Build output menandai `ƒ Proxy (Middleware)`.
 - **PWA:** `public/sw.js` (cache offline network-first) + `app/manifest.ts` → `/manifest.webmanifest` keduanya statik, langsung bekerja.
 - **`next/font/google` (Geist):** Vercel unduh saat build — tidak perlu konfigurasi.
@@ -115,6 +126,7 @@ Vercel → **Settings → Domains** → tambah domain → ikuti instruksi DNS. S
 | Gejala | Sebab | Solusi |
 |---|---|---|
 | Build gagal: `Missing env var NEXT_PUBLIC_SUPABASE_URL` | env belum di-set sebelum build | Tambah env (langkah 1), lalu **Redeploy** (build ulang). |
+| App lambat/lelet di produksi | Region Vercel ≠ region Supabase (default Vercel = US-East) | Samakan `vercel.json` `regions` dengan region Supabase (§0.5), lalu **redeploy**. |
 | Login redirect ke `localhost` / error | Site URL Supabase masih localhost | Update Site URL & Redirect URLs (langkah 3). |
 | "Failed to fetch" di chat AI / tes koneksi | Edge Function belum di-deploy | Deploy `ai-chat` & `ai-test` (DEPLOY.md §6). |
 | Provider AI gagal simpan ("Vault belum dikonfigurasi") | Vault secret belum dibuat | `select vault.create_secret('...', 'sefine_ai_key')` (DEPLOY.md §3). |
