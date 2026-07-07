@@ -122,8 +122,9 @@ returns table (
 begin
   if not public.is_super_admin() then raise exception 'Hanya super admin'; end if;
   return query
-    select u.user_id, p.email, coalesce(sum(u.credits),0), coalesce(sum(u.input_tokens),0),
-           coalesce(sum(u.output_tokens),0), count(*)
+    select u.user_id, p.email, coalesce(sum(u.credits),0),
+           coalesce(sum(u.input_tokens),0)::int, coalesce(sum(u.output_tokens),0)::int,
+           count(*)
     from public.ai_usage u left join public.profiles p on p.id = u.user_id
     group by u.user_id, p.email
     order by sum(u.credits) desc;

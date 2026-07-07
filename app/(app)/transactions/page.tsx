@@ -1,11 +1,8 @@
 import { requireActiveOrg } from "@/lib/session";
 import { createClient } from "@/utils/supabase/server";
 import { can } from "@/lib/rbac/permissions";
-import { AdBanner } from "@/components/ads/ad-banner";
-import {
-  TransactionList,
-  type TxRow,
-} from "@/components/transactions/transaction-list";
+import { TransactionsClient } from "@/components/transactions/transactions-client";
+import type { TxRow } from "@/components/transactions/transaction-list";
 
 export default async function TransactionsPage() {
   const ctx = await requireActiveOrg();
@@ -27,13 +24,9 @@ export default async function TransactionsPage() {
     .range(0, 199);
 
   return (
-    <div className="space-y-4">
-      <AdBanner />
-      <h1 className="font-heading text-xl font-semibold">Transaksi</h1>
-      <TransactionList
-        transactions={(data ?? []) as unknown as TxRow[]}
-        canDelete={can(active.role, "transaction.delete")}
-      />
-    </div>
+    <TransactionsClient
+      transactions={(data ?? []) as unknown as TxRow[]}
+      canDelete={can(active.role, "transaction.delete")}
+    />
   );
 }
