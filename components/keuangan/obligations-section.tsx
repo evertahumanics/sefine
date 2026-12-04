@@ -100,6 +100,9 @@ export function ObligationsSection({
   const [filter, setFilter] = React.useState<Filter>("all");
   const [addOpen, setAddOpen] = React.useState(false);
   const [editBill, setEditBill] = React.useState<Obligation | null>(null);
+  // Increments per open so the sheet remounts with a fresh useActionState —
+  // a stale success flag would otherwise insta-close the next edit session.
+  const [editNonce, setEditNonce] = React.useState(0);
   const [query, setQuery] = React.useState("");
   // How many future-month groups are visible before "load more".
   const [visibleFuture, setVisibleFuture] = React.useState(3);
@@ -111,13 +114,23 @@ export function ObligationsSection({
     const supabase = createClient();
     void (async () => {
       const [a, c] = await Promise.all([
-        supabase.from("accounts").select("id,name").order("name"),
-        supabase.from("categories").select("id,name").eq("type", "expense").order("name"),
+        supabase
+          .from("accounts")
+          .select("id,name")
+          .eq("organization_id", activeOrgId)
+          .eq("is_archived", false)
+          .order("name"),
+        supabase
+          .from("categories")
+          .select("id,name")
+          .eq("organization_id", activeOrgId)
+          .eq("type", "expense")
+          .order("name"),
       ]);
       setAccountOptions((a.data ?? []).map((x: { id: string; name: string }) => ({ value: x.id, label: x.name })));
       setCategoryOptions((c.data ?? []).map((x: { id: string; name: string }) => ({ value: x.id, label: x.name })));
     })();
-  }, []);
+  }, [activeOrgId]);
 
   const q = query.trim().toLowerCase();
   const matchesName = (o: Obligation) =>
@@ -255,7 +268,10 @@ export function ObligationsSection({
                   currency={currency}
                   canPay={canPay}
                   canManage={canManage}
-                  onEditBill={setEditBill}
+                  onEditBill={(bill) => {
+                    setEditNonce((n) => n + 1);
+                    setEditBill(bill);
+                  }}
                 />
               ))}
               <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-xs">
@@ -302,13 +318,18 @@ export function ObligationsSection({
         onOpenChange={setAddOpen}
         activeOrgId={activeOrgId}
       />
-      <EditBillSheet
-        bill={editBill}
-        open={editBill !== null}
-        onOpenChange={(o) => !o && setEditBill(null)}
-        accounts={accountOptions}
-        categories={categoryOptions}
-      />
+      {editBill && (
+        <EditBillSheet
+          key={editNonce}
+          bill={editBill}
+          open
+          onOpenChange={(o) => {
+            if (!o) setEditBill(null);
+          }}
+          accounts={accountOptions}
+          categories={categoryOptions}
+        />
+      )}
     </div>
   );
 }
