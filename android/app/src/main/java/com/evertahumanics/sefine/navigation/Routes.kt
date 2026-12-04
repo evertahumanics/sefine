@@ -25,6 +25,7 @@ object Routes {
     const val SETTINGS_ORGS = "settings/organizations"
     const val SETTINGS_MEMBERS = "settings/members"
     const val SETTINGS_SECURITY = "settings/security"
+    const val SETTINGS_PASSWORD = "settings/password"
     const val SETTINGS_INTEGRATIONS = "settings/integrations"
     const val SETTINGS_CREDITS = "settings/credits"
     const val SETTINGS_APPEARANCE = "settings/appearance"

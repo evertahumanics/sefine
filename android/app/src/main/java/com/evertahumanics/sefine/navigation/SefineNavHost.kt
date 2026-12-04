@@ -35,6 +35,7 @@ import com.evertahumanics.sefine.feature.settings.CreditsScreen
 import com.evertahumanics.sefine.feature.settings.IntegrationsScreen
 import com.evertahumanics.sefine.feature.settings.MembersScreen
 import com.evertahumanics.sefine.feature.settings.OrganizationsScreen
+import com.evertahumanics.sefine.feature.settings.PasswordScreen
 import com.evertahumanics.sefine.feature.settings.SecurityScreen
 import com.evertahumanics.sefine.feature.settings.SettingsScreen
 import com.evertahumanics.sefine.feature.shell.AppShell
@@ -207,6 +208,7 @@ fun SefineNavHost(
                         onOpenOrganizations = { navController.navigate(Routes.SETTINGS_ORGS) },
                         onOpenMembers = { navController.navigate(Routes.SETTINGS_MEMBERS) },
                         onOpenSecurity = { navController.navigate(Routes.SETTINGS_SECURITY) },
+                        onOpenPassword = { navController.navigate(Routes.SETTINGS_PASSWORD) },
                         onOpenIntegrations = { navController.navigate(Routes.SETTINGS_INTEGRATIONS) },
                         onOpenCredits = { navController.navigate(Routes.SETTINGS_CREDITS) },
                         onOpenAppearance = { navController.navigate(Routes.SETTINGS_APPEARANCE) },
@@ -362,6 +364,14 @@ fun SefineNavHost(
                             onChanged = { sessionViewModel.refresh() },
                         )
                     }
+                }
+            }
+
+            composable(Routes.SETTINGS_PASSWORD) {
+                SettingsSubScreenHost(sessionViewModel) { _, _, _ ->
+                    PasswordScreen(
+                        onBack = { navController.popBackStack() },
+                    )
                 }
             }
         }

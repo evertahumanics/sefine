@@ -513,6 +513,19 @@ class SefineRepository(private val db: SupabaseClient = Supabase.client) {
 
     suspend fun requestPasscodeReset() = rpcVoid("request_passcode_reset", buildJsonObject {})
 
+    // ===================== account password =====================
+
+    /**
+     * Swaps the password via the active session — no current password needed.
+     * The logged-out recovery flow (web `/reset-password`) covers the "can't
+     * sign in" case instead.
+     */
+    suspend fun changePassword(newPassword: String) {
+        auth.updateUser {
+            this.password = newPassword
+        }
+    }
+
     // ===================== integrations =====================
 
     suspend fun loadWhatsappLink(): WhatsappLink? =

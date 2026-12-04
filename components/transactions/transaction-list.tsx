@@ -38,10 +38,45 @@ export type TxRow = {
   category: { id: string; name: string; type: string } | null;
 };
 
-function signed(t: TxRow): number {
-  if (t.type === "income") return Number(t.amount);
-  if (t.type === "expense") return -Number(t.amount);
-  return 0;
+/**
+ * Tinted badge stat used in the month/day headers: icon + amount inside a soft
+ * pill — green for income, red for expense. Transfers sum to zero and show
+ * `Rp 0`.
+ */
+function MoneyStat({
+  amount,
+  tone,
+}: {
+  amount: number;
+  tone: "income" | "expense";
+}) {
+  const Icon = tone === "income" ? ArrowDownLeftIcon : ArrowUpRightIcon;
+  return (
+    <span
+      className={cn(
+        "flex items-center gap-1 rounded-full px-2 py-0.5 text-[0.7rem] font-medium tabular-nums",
+        tone === "income"
+          ? "bg-emerald-500/10 text-emerald-500"
+          : "bg-rose-500/10 text-rose-500",
+      )}
+    >
+      <Icon className="size-3 shrink-0" />
+      <Secret value={formatCurrency(amount)} />
+    </span>
+  );
+}
+
+/** `YYYY-MM-DD` → `YYYY-MM` (the transactions arrive newest-first). */
+function monthKey(date: string): string {
+  return date.slice(0, 7);
+}
+
+function monthLabel(ym: string): string {
+  const [y, m] = ym.split("-").map(Number);
+  if (!y || !m) return ym;
+  return new Intl.DateTimeFormat("id-ID", { month: "long", year: "numeric" }).format(
+    new Date(y, m - 1, 1),
+  );
 }
 
 export function TransactionList({
@@ -60,14 +95,32 @@ export function TransactionList({
     setEditOpen(true);
   }
 
-  const groups = React.useMemo(() => {
-    const map = new Map<string, TxRow[]>();
+  // Month groups (newest first — the list arrives sorted desc), each holding
+  // its day groups. `transaction_date` is a plain `YYYY-MM-DD`, so slicing is
+  // timezone-safe.
+  const monthGroups = React.useMemo(() => {
+    const byMonth = new Map<string, TxRow[]>();
     for (const t of transactions) {
-      const arr = map.get(t.transaction_date) ?? [];
+      const key = monthKey(t.transaction_date);
+      const arr = byMonth.get(key) ?? [];
       arr.push(t);
-      map.set(t.transaction_date, arr);
+      byMonth.set(key, arr);
     }
-    return Array.from(map.entries());
+    return Array.from(byMonth.entries()).map(([ym, items]) => {
+      const income = items
+        .filter((t) => t.type === "income")
+        .reduce((s, t) => s + Number(t.amount), 0);
+      const expense = items
+        .filter((t) => t.type === "expense")
+        .reduce((s, t) => s + Number(t.amount), 0);
+      const dayMap = new Map<string, TxRow[]>();
+      for (const t of items) {
+        const arr = dayMap.get(t.transaction_date) ?? [];
+        arr.push(t);
+        dayMap.set(t.transaction_date, arr);
+      }
+      return { ym, income, expense, days: Array.from(dayMap.entries()) };
+    });
   }, [transactions]);
 
   if (transactions.length === 0) {
@@ -83,39 +136,50 @@ export function TransactionList({
 
   return (
     <div className="space-y-4">
-      {groups.map(([date, items]) => {
-        const net = items.reduce((s, t) => s + signed(t), 0);
+      {monthGroups.map(({ ym, income, expense, days }) => {
         return (
-          <div key={date} className="cv-auto space-y-2">
-            <div className="flex items-center justify-between px-1">
-              <span className="text-xs font-medium text-muted-foreground">
-                {formatRelativeDay(date)}
-              </span>
-              <span
-                className={cn(
-                  "text-xs font-medium tabular-nums",
-                  net > 0
-                    ? "text-emerald-500"
-                    : net < 0
-                      ? "text-rose-500"
-                      : "text-muted-foreground",
-                )}
-              >
-                <Secret value={formatCurrency(net)} />
+          <div key={ym} className="cv-auto space-y-2">
+            <div className="flex items-center justify-between gap-2 px-1 pt-1">
+              <span className="text-sm font-semibold">{monthLabel(ym)}</span>
+              <span className="flex items-center gap-3 whitespace-nowrap">
+                <MoneyStat amount={income} tone="income" />
+                <MoneyStat amount={expense} tone="expense" />
               </span>
             </div>
-            <GlassCard className="p-0">
-              {items.map((t, i) => (
-                <Row
-                  key={t.id}
-                  t={t}
-                  canDelete={canDelete}
-                  last={i === items.length - 1}
-                  onEdit={() => openEdit(t)}
-                  onOpenDetail={() => setDetail(t)}
-                />
-              ))}
-            </GlassCard>
+
+            {days.map(([date, items]) => {
+              const dayIncome = items
+                .filter((t) => t.type === "income")
+                .reduce((s, t) => s + Number(t.amount), 0);
+              const dayExpense = items
+                .filter((t) => t.type === "expense")
+                .reduce((s, t) => s + Number(t.amount), 0);
+              return (
+                <div key={date} className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      {formatRelativeDay(date)}
+                    </span>
+                    <span className="flex items-center gap-3 whitespace-nowrap">
+                      <MoneyStat amount={dayIncome} tone="income" />
+                      <MoneyStat amount={dayExpense} tone="expense" />
+                    </span>
+                  </div>
+                  <GlassCard className="p-0">
+                    {items.map((t, i) => (
+                      <Row
+                        key={t.id}
+                        t={t}
+                        canDelete={canDelete}
+                        last={i === items.length - 1}
+                        onEdit={() => openEdit(t)}
+                        onOpenDetail={() => setDetail(t)}
+                      />
+                    ))}
+                  </GlassCard>
+                </div>
+              );
+            })}
           </div>
         );
       })}

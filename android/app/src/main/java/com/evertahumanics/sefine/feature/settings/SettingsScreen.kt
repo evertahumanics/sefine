@@ -16,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apartment
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.Palette
@@ -66,6 +67,7 @@ fun SettingsScreen(
     onOpenOrganizations: () -> Unit = {},
     onOpenMembers: () -> Unit = {},
     onOpenSecurity: () -> Unit = {},
+    onOpenPassword: () -> Unit = {},
     onOpenIntegrations: () -> Unit = {},
     onOpenCredits: () -> Unit = {},
     onOpenAppearance: () -> Unit = {},
@@ -168,6 +170,12 @@ fun SettingsScreen(
                 label = "Keamanan",
                 description = "Passcode untuk membuka app",
                 onClick = onOpenSecurity,
+            )
+            SettingsMenuRow(
+                icon = Icons.Filled.Key,
+                label = "Kata sandi",
+                description = "Ubah kata sandi akun",
+                onClick = onOpenPassword,
             )
             SettingsMenuRow(
                 icon = Icons.Filled.Palette,

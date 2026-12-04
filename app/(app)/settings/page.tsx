@@ -4,6 +4,7 @@ import {
   Building2Icon,
   ChevronRightIcon,
   CoinsIcon,
+  KeyRoundIcon,
   LockIcon,
   LogOutIcon,
   PaletteIcon,
@@ -63,6 +64,12 @@ const menu: MenuItem[] = [
     label: "Keamanan",
     desc: "Passcode untuk membuka app",
     icon: LockIcon,
+  },
+  {
+    href: "/settings/password",
+    label: "Kata sandi",
+    desc: "Ubah kata sandi akun",
+    icon: KeyRoundIcon,
   },
   {
     href: "/settings/appearance",

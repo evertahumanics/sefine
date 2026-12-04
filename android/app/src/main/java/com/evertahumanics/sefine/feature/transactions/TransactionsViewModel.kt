@@ -51,6 +51,44 @@ data class TransactionsUiState(
             .groupBy { it.transactionDate }
             .toList()
             .sortedByDescending { it.first }
+
+    /** One month of transactions with its Masuk/Keluar totals. */
+    data class MonthGroup(
+        val ym: String,
+        val income: BigDecimal,
+        val expense: BigDecimal,
+        val days: List<Pair<LocalDate, List<Transaction>>>,
+    )
+
+    /**
+     * Month groups (newest first), each holding its day groups in the same
+     * order [groups] would produce. The month key is the ISO `YYYY-MM` of the
+     * transaction date.
+     */
+    val monthGroups: List<MonthGroup>
+        get() {
+            val byMonth = LinkedHashMap<String, MutableList<Transaction>>()
+            for (t in visible) {
+                val key = "${t.transactionDate.year}-${t.transactionDate.monthNumber
+                    .toString().padStart(2, '0')}"
+                byMonth.getOrPut(key) { mutableListOf() }.add(t)
+            }
+            return byMonth.map { (ym, items) ->
+                val income = items.filter { it.type == "income" }
+                    .fold(BigDecimal.ZERO) { acc, t -> acc + t.amount }
+                val expense = items.filter { it.type == "expense" }
+                    .fold(BigDecimal.ZERO) { acc, t -> acc + t.amount }
+                MonthGroup(
+                    ym = ym,
+                    income = income,
+                    expense = expense,
+                    days = items
+                        .groupBy { it.transactionDate }
+                        .toList()
+                        .sortedByDescending { it.first },
+                )
+            }
+        }
 }
 
 class TransactionsViewModel(

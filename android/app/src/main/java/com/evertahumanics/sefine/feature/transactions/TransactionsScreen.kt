@@ -12,10 +12,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDownward
+import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ReceiptLong
@@ -44,6 +47,7 @@ import com.evertahumanics.sefine.core.ui.component.SefineButtonVariant
 import com.evertahumanics.sefine.core.ui.component.SefineEmptyState
 import com.evertahumanics.sefine.core.ui.component.SefineErrorState
 import com.evertahumanics.sefine.core.ui.component.SefineIconButton
+import com.evertahumanics.sefine.core.ui.component.SefineCard
 import com.evertahumanics.sefine.core.ui.component.SefineSkeleton
 import com.evertahumanics.sefine.core.ui.component.SefineTextButton
 import com.evertahumanics.sefine.core.ui.component.SefineTransactionRow
@@ -125,8 +129,8 @@ fun TransactionsScreen(
                         onCategory = viewModel::setCategoryFilter,
                     )
 
-                    val groups = state.groups
-                    if (groups.isEmpty()) {
+                    val monthGroups = state.monthGroups
+                    if (monthGroups.isEmpty()) {
                         Box(Modifier.padding(16.dp)) {
                             SefineEmptyState(title = "Tidak ada transaksi yang cocok.")
                         }
@@ -140,27 +144,39 @@ fun TransactionsScreen(
                             ),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            groups.forEachIndexed { index, (date, transactions) ->
+                            monthGroups.forEachIndexed { monthIndex, month ->
                                 // Native ad once, partway down the list.
-                                if (index == 2) {
+                                if (monthIndex == 1) {
                                     item(key = "native-ad") {
                                         NativeAdSlot(modifier = Modifier.padding(vertical = 4.dp))
                                     }
                                 }
-                                item(key = "header-$date") {
-                                    DayHeader(
-                                        date = date,
-                                        net = netOf(transactions),
+                                item(key = "month-${month.ym}") {
+                                    MonthHeader(
+                                        ym = month.ym,
+                                        income = month.income,
+                                        expense = month.expense,
                                         currency = sessionViewModel.currency,
                                     )
                                 }
-                                items(transactions, key = { it.id }) { tx ->
-                                    SefineTransactionRow(
-                                        transaction = tx,
-                                        hideAmounts = false,
-                                        currency = sessionViewModel.currency,
-                                        onClick = { editing = tx },
-                                    )
+                                month.days.forEach { (date, transactions) ->
+                                    item(key = "header-${month.ym}-$date") {
+                                        val (dayIncome, dayExpense) = dayTotals(transactions)
+                                        DayHeader(
+                                            date = date,
+                                            income = dayIncome,
+                                            expense = dayExpense,
+                                            currency = sessionViewModel.currency,
+                                        )
+                                    }
+                                    items(transactions, key = { it.id }) { tx ->
+                                        SefineTransactionRow(
+                                            transaction = tx,
+                                            hideAmounts = false,
+                                            currency = sessionViewModel.currency,
+                                            onClick = { editing = tx },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -333,9 +349,99 @@ private fun FilterRow(
     }
 }
 
-/** Day header with the day's net movement, coloured by sign. */
+/**
+ * Month header: label with the Masuk/Keluar totals on one line — no card,
+ * matching the web's plain row above the day groups.
+ */
 @Composable
-private fun DayHeader(date: LocalDate, net: BigDecimal, currency: String) {
+private fun MonthHeader(
+    ym: String,
+    income: BigDecimal,
+    expense: BigDecimal,
+    currency: String,
+) {
+    val label = run {
+        val parts = ym.split("-")
+        val year = parts.getOrNull(0)?.toIntOrNull() ?: 0
+        val month = parts.getOrNull(1)?.toIntOrNull() ?: 0
+        if (year == 0 || month !in 1..12) {
+            ym
+        } else {
+            Money.monthYear(LocalDate(year, month, 1))
+        }
+    }
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 6.dp, bottom = 2.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = label, style = SefineTheme.text.sectionTitle)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MoneyStat(amount = income, tone = MoneyStatTone.Income, currency = currency)
+            MoneyStat(amount = expense, tone = MoneyStatTone.Expense, currency = currency)
+        }
+    }
+}
+
+private enum class MoneyStatTone { Income, Expense }
+
+/**
+ * Tinted badge stat used in the month/day headers: icon + amount inside a soft
+ * pill — green for income, red for expense. Transfers sum to zero and show
+ * `Rp 0`.
+ */
+@Composable
+private fun MoneyStat(
+    amount: BigDecimal,
+    tone: MoneyStatTone,
+    currency: String,
+) {
+    val icon = if (tone == MoneyStatTone.Income) {
+        Icons.Filled.ArrowDownward
+    } else {
+        Icons.Filled.ArrowUpward
+    }
+    val color = if (tone == MoneyStatTone.Income) {
+        SefineTheme.colors.income
+    } else {
+        SefineTheme.colors.expense
+    }
+    Row(
+        modifier = Modifier
+            .clip(SefineShapes.pill)
+            .background(color.copy(alpha = 0.10f))
+            .padding(horizontal = 8.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(12.dp),
+        )
+        Text(
+            text = Money.formatCurrency(amount, currency),
+            style = SefineTheme.text.tinyLabel,
+            color = color,
+        )
+    }
+}
+
+/** Day header: label left, the same icon+amount stats right. */
+@Composable
+private fun DayHeader(
+    date: LocalDate,
+    income: BigDecimal,
+    expense: BigDecimal,
+    currency: String,
+) {
     val today = Clock.System.todayIn(TimeZone.currentSystemDefault())
     Row(
         modifier = Modifier
@@ -349,22 +455,24 @@ private fun DayHeader(date: LocalDate, net: BigDecimal, currency: String) {
             style = SefineTheme.text.caption,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Text(
-            text = Money.formatCurrency(net, currency),
-            style = SefineTheme.text.caption,
-            color = if (net.signum() >= 0) {
-                SefineTheme.colors.income
-            } else {
-                SefineTheme.colors.expense
-            },
-        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            MoneyStat(amount = income, tone = MoneyStatTone.Income, currency = currency)
+            MoneyStat(amount = expense, tone = MoneyStatTone.Expense, currency = currency)
+        }
     }
 }
 
-private fun netOf(transactions: List<Transaction>): BigDecimal =
-    transactions.fold(BigDecimal.ZERO) { acc, tx ->
+private fun dayTotals(transactions: List<Transaction>): Pair<BigDecimal, BigDecimal> {
+    var income = BigDecimal.ZERO
+    var expense = BigDecimal.ZERO
+    transactions.forEach { tx ->
         when (tx.type) {
-            "income" -> acc + tx.amount
-            else -> acc - tx.amount
+            "income" -> income += tx.amount
+            "expense" -> expense += tx.amount
         }
     }
+    return income to expense
+}
