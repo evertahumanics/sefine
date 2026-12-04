@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 
 import { env } from "@/lib/env";
 
-const PUBLIC_PATHS = ["/login", "/register", "/callback"];
+const PUBLIC_PATHS = ["/login", "/register", "/callback", "/reset-password"];
 
 function isPublic(pathname: string) {
   return PUBLIC_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
@@ -59,6 +59,10 @@ export async function updateSession(request: NextRequest) {
   }
 
   // Logged in but visiting auth pages → send to app.
+  //
+  // `/reset-password` is deliberately NOT in this list: the recovery link signs
+  // the user in *before* they choose a new password, so bouncing them to the
+  // dashboard would make the reset impossible to complete.
   if (session && (pathname === "/login" || pathname === "/register")) {
     const url = request.nextUrl.clone();
     url.pathname = "/";

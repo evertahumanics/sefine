@@ -10,6 +10,9 @@ declare global {
       showInterstitial: () => void;
       showTopBanner: () => void;
       hideTopBanner: () => void;
+      showNativeAd: () => void;
+      hideNativeAd: () => void;
+      reload: () => void;
     };
   }
 }
@@ -38,6 +41,31 @@ export function showTopBanner(): void {
 export function hideTopBanner(): void {
   try {
     window.Android?.hideTopBanner?.();
+  } catch {
+    /* no-op on web */
+  }
+}
+
+export function showNativeAd(): void {
+  try {
+    window.Android?.showNativeAd?.();
+  } catch {
+    /* no-op on web */
+  }
+}
+
+export function hideNativeAd(): void {
+  try {
+    window.Android?.hideNativeAd?.();
+  } catch {
+    /* no-op on web */
+  }
+}
+
+/** Reloads the app in the native WebView (used by the offline page). */
+export function reload(): void {
+  try {
+    window.Android?.reload?.();
   } catch {
     /* no-op on web */
   }

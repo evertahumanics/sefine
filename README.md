@@ -75,15 +75,16 @@ Web app di-deploy ke **Vercel** (frontend saja; AI/WhatsApp tetap di Edge Functi
 
 ## Mobile (Android)
 
-Project **native Kotlin** (`com.evertahumanics.sefine`) ada di `android/` — WebView app (UI 100% identik web) + **AdMob** dengan 3 penempatan iklan:
+Project **native Kotlin** (`com.evertahumanics.sefine`) ada di `android/` — WebView app (UI 100% identik web) + **AdMob**:
 
 | Iklan | Lokasi | Trigger |
 |---|---|---|
+| **Banner bawah** | Selalu terlihat | `AdView` native, dimuat setelah consent |
 | **Banner atas** | Halaman Transaksi | `AdBanner` component → bridge `showTopBanner()` |
-| **Native card** | Di antara grup transaksi | `AdNativeCard` component (slot kartu "Ruang iklan") |
-| **Interstitial** | Saat tap nav "Saya" | `showInterstitial()` sebelum navigasi ke Settings |
+| **Native ad** | Slot tetap di atas banner bawah | `AdNativeSlot` component → bridge `showNativeAd()` |
+| **Interstitial** | Saat tap nav "Saya" | `showInterstitial()` — di-cap maks 2×/sesi & 30 detik antar-tampil |
 
-Bridge JS ↔ Kotlin (`window.Android`) menghubungkan web app → AdMob native. Lihat [`android/README.md`](android/README.md). Alternatif TWA: [`docs/ANDROID.md`](docs/ANDROID.md).
+Bridge JS ↔ Kotlin (`window.Android`, dibungkus di `lib/ads.ts`) menghubungkan web app → AdMob native. Google login di app dijalankan lewat **Chrome Custom Tabs** + deep link `sefine://callback`. Lihat [`android/README.md`](android/README.md). Alternatif TWA: [`docs/ANDROID.md`](docs/ANDROID.md).
 
 ## Catatan
 

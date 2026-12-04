@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Sefine">
+  <!-- Android adaptive-icon foreground: glyph only, transparent background.
+       Android masks the 108dp canvas down to a 72dp shape and guarantees only the
+       centre 66dp circle, so the glyph is sized to ~51% of the canvas. -->
+  <text x="50%" y="51%" text-anchor="middle" dominant-baseline="middle"
+        font-family="Arial, Helvetica, sans-serif" font-size="360" font-weight="700" fill="#ffffff">S</text>
+</svg>

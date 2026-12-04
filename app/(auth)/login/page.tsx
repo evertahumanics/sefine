@@ -133,6 +133,15 @@ export default function LoginPage() {
         {loading === "link" ? "Mengirim link…" : "Kirim link masuk ke email"}
       </Button>
 
+      <p className="text-center text-sm">
+        <Link
+          href="/reset-password"
+          className="font-medium text-primary hover:underline"
+        >
+          Lupa kata sandi?
+        </Link>
+      </p>
+
       <div className="my-4 flex items-center gap-3 text-xs text-muted-foreground">
         <div className="h-px flex-1 bg-border" />
         atau

@@ -3,4 +3,10 @@
     <color name="primary">#2563eb</color>
     <color name="background_light">#eef2ff</color>
     <color name="background_dark">#0b1220</color>
+
+    <!-- Native ad surface (the native slot lives outside the WebView, so it
+         needs its own colours rather than inheriting the web theme). -->
+    <color name="native_ad_background">#f8fafc</color>
+    <color name="native_ad_headline">#0f172a</color>
+    <color name="native_ad_body">#64748b</color>
 </resources>

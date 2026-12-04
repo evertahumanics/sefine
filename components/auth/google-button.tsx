@@ -3,7 +3,17 @@
 import * as React from "react";
 
 import { Button } from "@/components/ui/button";
+import { isNativeApp } from "@/lib/ads";
 import { createClient } from "@/utils/supabase/client";
+
+/**
+ * Inside the Android app the OAuth flow runs in Chrome Custom Tabs (Google blocks
+ * embedded WebViews), then returns through this scheme so the app can replay the
+ * code into the WebView. It must come back to the WebView because the Supabase
+ * session is a cookie stored there — exchanging it in Chrome would log the user
+ * out of the app.
+ */
+const NATIVE_REDIRECT = "sefine://callback";
 
 function GoogleIcon(props: React.ComponentProps<"svg">) {
   return (
@@ -24,7 +34,11 @@ export function GoogleButton({ label }: { label: string }) {
     setLoading(true);
     await supabase.auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: `${window.location.origin}/callback` },
+      options: {
+        redirectTo: isNativeApp()
+          ? NATIVE_REDIRECT
+          : `${window.location.origin}/callback`,
+      },
     });
   }
 

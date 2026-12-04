@@ -5,6 +5,7 @@ import * as React from "react";
 import { Picker } from "@/components/ui/picker";
 import { GlassCard } from "@/components/glass/glass-card";
 import { AdBanner } from "@/components/ads/ad-banner";
+import { AdNativeSlot } from "@/components/ads/ad-native-slot";
 import {
   TransactionList,
   type TxRow,
@@ -60,6 +61,7 @@ export function TransactionsClient({
   return (
     <div className="space-y-4">
       <AdBanner />
+      <AdNativeSlot />
       <h1 className="font-heading text-xl font-semibold">Transaksi</h1>
 
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto">

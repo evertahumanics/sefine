@@ -1,5 +1,10 @@
 # Aplikasi Android — Sefine
 
+> **Catatan:** repo ini **sudah punya app Android native sendiri** (Kotlin WebView + AdMob) di
+> [`android/`](../android/README.md) — itulah yang dipakai untuk Play Store. Dokumen ini
+> menjelaskan **alternatif** (TWA / Capacitor) dan berguna sebagai referensi; ikuti
+> [`android/README.md`](../android/README.md) untuk build & rilis yang sebenarnya.
+
 Karena app web Sefine sudah **PWA** (manifest + service worker + ikon), cara tercepat & resmi untuk punya **APK Android yang 100% sama** adalah **membungkus PWA-nya** menjadi aplikasi native — **tanpa menulis ulang UI**. Google menyebutnya **Trusted Web Activity (TWA)**.
 
 > Hasilnya: aplikasi Android yang membuka app web Anda layar penuh (tanpa address bar), ikon sendiri, bisa di-upload ke Play Store. **Update cukup redeploy web** — tidak perlu rebuild APK untuk perubahan tampilan/fitur.
