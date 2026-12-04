@@ -91,7 +91,7 @@ export function CollapsibleGroup({
           )}
         </span>
         {(paid || total) && (
-          <span className="ml-auto mr-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[0.65rem] font-medium tabular-nums whitespace-nowrap">
+          <span className="ml-auto mr-1 rounded-full bg-muted/60 px-2 py-0.5 text-[0.65rem] font-medium tabular-nums whitespace-nowrap">
             <span className="text-emerald-500">{paid}</span>
             <span className="text-muted-foreground"> / {total}</span>
           </span>

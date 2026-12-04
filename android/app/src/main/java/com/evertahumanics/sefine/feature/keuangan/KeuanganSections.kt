@@ -361,7 +361,7 @@ private fun ProgressStatBadge(paid: String, total: String) {
     Row(
         modifier = Modifier
             .clip(SefineShapes.pill)
-            .background(SefineTheme.colors.income.copy(alpha = 0.10f))
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
             .padding(horizontal = 8.dp, vertical = 2.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp),
         verticalAlignment = Alignment.CenterVertically,
