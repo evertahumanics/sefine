@@ -151,6 +151,8 @@ internal fun ObligationsSection(
     var addOpen by remember { mutableStateOf(false) }
     var editTarget by remember { mutableStateOf<Bill?>(null) }
     var deleteTarget by remember { mutableStateOf<Occurrence?>(null) }
+    // Pay needs confirmation too: it writes an expense transaction.
+    var payTarget by remember { mutableStateOf<Occurrence?>(null) }
 
     val filtered = occurrences.filter { o ->
         (filter == null || o.kind == filter) &&
@@ -197,8 +199,7 @@ internal fun ObligationsSection(
         bills = bills,
         groups = groups,
         done = done,
-        onPay = onPay,
-        onPayInstallment = onPayInstallment,
+        onPayRequest = { payTarget = it },
         onDeleteRequest = { deleteTarget = it },
         onEditRequest = { editTarget = it },
     )
@@ -232,6 +233,35 @@ internal fun ObligationsSection(
         )
     }
 
+    payTarget?.let { target ->
+        SefineConfirmDialog(
+            title = if (target.kind == ObligationKind.Loan) {
+                "Tandai lunas ${target.name}?"
+            } else {
+                "Bayar ${target.name}?"
+            },
+            message = if (target.kind == ObligationKind.Loan) {
+                "Status pinjaman menjadi lunas."
+            } else {
+                "Akan dicatat sebagai pengeluaran dari akun terkait."
+            },
+            confirmLabel = if (target.kind == ObligationKind.Loan) {
+                "Tandai lunas"
+            } else {
+                "Bayar"
+            },
+            destructive = false,
+            onConfirm = {
+                if (target.kind == ObligationKind.Installment) {
+                    onPayInstallment(target.id)
+                } else {
+                    onPay(target.id)
+                }
+            },
+            onDismiss = { payTarget = null },
+        )
+    }
+
     deleteTarget?.let { target ->
         SefineConfirmDialog(
             title = "Hapus ${target.kind.label.lowercase()}?",
@@ -258,8 +288,7 @@ private fun ObligationsBody(
     bills: List<Bill>,
     groups: List<MonthGroups.MonthGroup<Occurrence>>,
     done: List<Occurrence>,
-    onPay: (String) -> Unit,
-    onPayInstallment: (String) -> Unit,
+    onPayRequest: (Occurrence) -> Unit,
     onDeleteRequest: (Occurrence) -> Unit,
     onEditRequest: (Bill) -> Unit,
 ) {
@@ -303,13 +332,7 @@ private fun ObligationsBody(
                     canDelete = canDelete,
                     canEditBill = canEditBill && o.kind == ObligationKind.Bill && !o.isProjected,
                     bill = bills.firstOrNull { it.id == o.id }.takeIf { o.kind == ObligationKind.Bill && !o.isProjected },
-                    onPay = {
-                        if (o.kind == ObligationKind.Installment) {
-                            onPayInstallment(o.id)
-                        } else {
-                            onPay(o.id)
-                        }
-                    },
+                    onPay = { onPayRequest(o) },
                     onDelete = { onDeleteRequest(o) },
                     onEdit = { bill -> onEditRequest(bill) },
                 )

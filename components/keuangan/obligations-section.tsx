@@ -470,10 +470,27 @@ function ObligationCard({
       {!o.isProjected && (
         <div className="mt-2 flex gap-2">
           {!o.isPaid && canPay && (
-            <Button variant="outline" size="sm" className="flex-1" onClick={pay} disabled={pending}>
-              <CheckIcon className="size-4" />
-              {o.kind === "loan" ? "Tandai lunas" : "Bayar"}
-            </Button>
+            <ConfirmDialog
+              trigger={
+                <Button variant="outline" size="sm" className="flex-1" disabled={pending}>
+                  <CheckIcon className="size-4" />
+                  {o.kind === "loan" ? "Tandai lunas" : "Bayar"}
+                </Button>
+              }
+              title={
+                o.kind === "loan"
+                  ? `Tandai lunas ${o.name}?`
+                  : `Bayar ${o.name}?`
+              }
+              description={
+                o.kind === "loan"
+                  ? "Status pinjaman menjadi lunas."
+                  : "Akan dicatat sebagai pengeluaran dari akun terkait."
+              }
+              confirmText={o.kind === "loan" ? "Tandai lunas" : "Bayar"}
+              destructive={false}
+              onConfirm={pay}
+            />
           )}
           {o.kind === "bill" && canManage && onEditBill && (
             <Button
