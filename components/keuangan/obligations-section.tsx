@@ -114,6 +114,14 @@ export function ObligationsSection({
     .sort((a, b) => (a.date ?? "9999").localeCompare(b.date ?? "9999"));
   const done = base.filter((o) => o.isPaid && inFilter(o));
   const groups = groupByMonthYear(active, (o) => o.date);
+  // Per-month totals for header + footer. Mixed currencies inside one month
+  // are possible in theory; use the page currency as display currency.
+  const groupTotals = new Map(
+    groups.map((g) => [
+      g.key,
+      g.items.reduce((sum, o) => sum + Number(o.amount), 0),
+    ]),
+  );
   // While searching, force every month group open so matches in collapsed
   // future months are actually visible.
   const searching = q.length > 0;
@@ -209,6 +217,7 @@ export function ObligationsSection({
               defaultOpen={defaultGroupOpen(g.key)}
               storageKey={`sefine:kewajiban:group:${g.key}`}
               forceOpen={searching || undefined}
+              total={formatCurrency(groupTotals.get(g.key) ?? 0, currency)}
             >
               {g.items.map((o) => (
                 <ObligationCard
@@ -219,6 +228,12 @@ export function ObligationsSection({
                   canManage={canManage}
                 />
               ))}
+              <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-xs">
+                <span className="text-muted-foreground">Total {g.label}</span>
+                <span className="font-semibold tabular-nums">
+                  {formatCurrency(groupTotals.get(g.key) ?? 0, currency)}
+                </span>
+              </div>
             </CollapsibleGroup>
           ))}
           {hasMoreFuture && (

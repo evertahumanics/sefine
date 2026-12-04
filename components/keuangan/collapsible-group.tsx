@@ -29,6 +29,7 @@ export function CollapsibleGroup({
   title,
   count,
   noun = "item",
+  total,
   defaultOpen,
   storageKey,
   forceOpen,
@@ -37,6 +38,8 @@ export function CollapsibleGroup({
   title: string;
   count?: number;
   noun?: string;
+  /** Pre-formatted group total, shown in the header after the count. */
+  total?: string;
   defaultOpen: boolean;
   storageKey: string;
   /** When set, overrides the persisted/collapsed state — used to reveal all
@@ -81,6 +84,11 @@ export function CollapsibleGroup({
           {typeof count === "number" && (
             <span className="text-xs text-muted-foreground">
               {count} {noun}
+            </span>
+          )}
+          {total && (
+            <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">
+              {total}
             </span>
           )}
         </span>

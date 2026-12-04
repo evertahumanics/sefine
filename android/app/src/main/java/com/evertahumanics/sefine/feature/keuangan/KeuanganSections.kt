@@ -252,7 +252,14 @@ private fun ObligationsBody(
     }
 
     groups.forEach { group ->
-        SectionHeading(group.label)
+        val groupTotal = group.items.fold(BigDecimal.ZERO) { acc, o -> acc + o.amount }
+        SectionHeading(group.label) {
+            Text(
+                text = Money.formatCurrency(groupTotal),
+                style = SefineTheme.text.tinyLabel,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
         SpacedColumn {
             group.items.forEach { o ->
                 ObligationRow(
@@ -269,6 +276,21 @@ private fun ObligationsBody(
                     },
                     onDelete = { onDeleteRequest(o) },
                 )
+            }
+            SefineCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Total ${group.label}",
+                        style = SefineTheme.text.tinyLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = Money.formatCurrency(groupTotal),
+                        style = SefineTheme.text.tinyLabel,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
     }
@@ -573,7 +595,14 @@ private fun IncomesBody(
     }
 
     groups.forEach { group ->
-        SectionHeading(group.label)
+        val groupTotal = group.items.fold(BigDecimal.ZERO) { acc, r -> acc + r.amount }
+        SectionHeading(group.label) {
+            Text(
+                text = "+" + Money.formatCurrency(groupTotal),
+                style = SefineTheme.text.tinyLabel,
+                color = SefineTheme.colors.income,
+            )
+        }
         SpacedColumn {
             group.items.forEach { r ->
                 IncomeRow(
@@ -586,6 +615,22 @@ private fun IncomesBody(
                     onSkip = { onSkip(r.id) },
                     onDelete = { onDeleteRequest(r) },
                 )
+            }
+            SefineCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Total ${group.label}",
+                        style = SefineTheme.text.tinyLabel,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        text = "+" + Money.formatCurrency(groupTotal),
+                        style = SefineTheme.text.tinyLabel,
+                        fontWeight = FontWeight.SemiBold,
+                        color = SefineTheme.colors.income,
+                    )
+                }
             }
         }
     }

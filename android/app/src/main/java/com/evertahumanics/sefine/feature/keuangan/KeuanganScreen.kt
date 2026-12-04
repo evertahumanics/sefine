@@ -244,8 +244,15 @@ private fun SegmentControl(
 
 /** A simple section header used inside the four panes. */
 @Composable
-internal fun SectionHeading(text: String, modifier: Modifier = Modifier) {
-    Text(text = text, style = SefineTheme.text.sectionTitle, modifier = modifier)
+internal fun SectionHeading(text: String, modifier: Modifier = Modifier, trailing: @Composable () -> Unit = {}) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text = text, style = SefineTheme.text.sectionTitle)
+        trailing()
+    }
 }
 
 @Composable

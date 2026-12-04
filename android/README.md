@@ -58,11 +58,12 @@ android/
 Toolchain di-pin ke versi yang **sudah ada di cache mesin ini** (Gradle 8.13, AGP 8.13.2,
 Kotlin 2.0.21, Compose BOM 2024.12.01).
 
-**Penting:** jangan pakai `java` sistem (masih 1.8, tidak didukung AGP). Pakai JDK bawaan
-Android Studio:
+**Penting:** jangan pakai `java` sistem (masih 1.8) dan **jangan lagi** pakai JBR bawaan
+Android Studio (sekarang Java 25, belum didukung Gradle 8.13 — build gagal dengan pesan
+hanya berisi nomor versi). Pakai JDK 17 yang sudah terpasang di mesin ini:
 
 ```bash
-export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+export JAVA_HOME="/Library/Java/JavaVirtualMachines/temurin-17.jdk/Contents/Home"
 export ANDROID_HOME="$HOME/Library/Android/sdk"
 
 cd android

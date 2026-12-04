@@ -142,6 +142,13 @@ export function RecurringIncomesSection({
     .sort((a, b) => dateOf(a).localeCompare(dateOf(b)));
   const done = incomes.filter((i) => !i.is_active);
   const groups = groupByMonthYear(active, dateOf);
+  // Per-month totals for header + footer.
+  const groupTotals = new Map(
+    groups.map((g) => [
+      g.key,
+      g.items.reduce((sum, i) => sum + Number(i.amount), 0),
+    ]),
+  );
 
   // Paginate future month groups (current/past months + undated always shown).
   const curYm = currentYearMonth();
@@ -181,6 +188,7 @@ export function RecurringIncomesSection({
               noun="pendapatan"
               defaultOpen={defaultGroupOpen(g.key)}
               storageKey={`sefine:pendapatan:group:${g.key}`}
+              total={formatCurrency(groupTotals.get(g.key) ?? 0, currency)}
             >
               {g.items.map((i) => {
             const dateStr = i.date ?? i.next_due_date;
@@ -290,6 +298,12 @@ export function RecurringIncomesSection({
               </GlassCard>
                 );
               })}
+              <div className="flex items-center justify-between rounded-lg bg-emerald-500/10 px-3 py-2 text-xs">
+                <span className="text-muted-foreground">Total {g.label}</span>
+                <span className="font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">
+                  +{formatCurrency(groupTotals.get(g.key) ?? 0, currency)}
+                </span>
+              </div>
             </CollapsibleGroup>
           ))}
           {hasMoreFuture && (
