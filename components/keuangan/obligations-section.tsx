@@ -8,6 +8,7 @@ import {
   CreditCardIcon,
   HandCoinsIcon,
   PlusIcon,
+  PencilIcon,
   SearchIcon,
   Trash2Icon,
   XIcon,
@@ -20,7 +21,9 @@ import { Badge } from "@/components/ui/badge";
 import { GlassCard } from "@/components/glass/glass-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AddObligationSheet } from "@/components/keuangan/add-obligation-sheet";
+import { EditBillSheet } from "@/components/keuangan/edit-bill-sheet";
 import { CollapsibleGroup } from "@/components/keuangan/collapsible-group";
+import { createClient } from "@/utils/supabase/client";
 import { currentYearMonth, defaultGroupOpen, groupByMonthYear, UNDATED_KEY } from "@/lib/keuangan-groups";
 import {
   Sheet,
@@ -96,9 +99,25 @@ export function ObligationsSection({
 }) {
   const [filter, setFilter] = React.useState<Filter>("all");
   const [addOpen, setAddOpen] = React.useState(false);
+  const [editBill, setEditBill] = React.useState<Obligation | null>(null);
   const [query, setQuery] = React.useState("");
   // How many future-month groups are visible before "load more".
   const [visibleFuture, setVisibleFuture] = React.useState(3);
+
+  // Accounts/categories for the edit sheet (the add sheet fetches its own).
+  const [accountOptions, setAccountOptions] = React.useState<{ value: string; label: string }[]>([]);
+  const [categoryOptions, setCategoryOptions] = React.useState<{ value: string; label: string }[]>([]);
+  React.useEffect(() => {
+    const supabase = createClient();
+    void (async () => {
+      const [a, c] = await Promise.all([
+        supabase.from("accounts").select("id,name").order("name"),
+        supabase.from("categories").select("id,name").eq("type", "expense").order("name"),
+      ]);
+      setAccountOptions((a.data ?? []).map((x: { id: string; name: string }) => ({ value: x.id, label: x.name })));
+      setCategoryOptions((c.data ?? []).map((x: { id: string; name: string }) => ({ value: x.id, label: x.name })));
+    })();
+  }, []);
 
   const q = query.trim().toLowerCase();
   const matchesName = (o: Obligation) =>
@@ -226,6 +245,7 @@ export function ObligationsSection({
                   currency={currency}
                   canPay={canPay}
                   canManage={canManage}
+                  onEditBill={setEditBill}
                 />
               ))}
               <div className="flex items-center justify-between rounded-lg bg-muted/40 px-3 py-2 text-xs">
@@ -272,6 +292,13 @@ export function ObligationsSection({
         onOpenChange={setAddOpen}
         activeOrgId={activeOrgId}
       />
+      <EditBillSheet
+        bill={editBill}
+        open={editBill !== null}
+        onOpenChange={(o) => !o && setEditBill(null)}
+        accounts={accountOptions}
+        categories={categoryOptions}
+      />
     </div>
   );
 }
@@ -281,11 +308,14 @@ function ObligationCard({
   currency,
   canPay,
   canManage,
+  onEditBill,
 }: {
   o: Obligation;
   currency: string;
   canPay: boolean;
   canManage: boolean;
+  /** Bills only — opens the edit sheet for the whole series. */
+  onEditBill?: (bill: Obligation) => void;
 }) {
   const [pending, start] = useTransition();
   const [detailOpen, setDetailOpen] = React.useState(false);
@@ -412,6 +442,17 @@ function ObligationCard({
             <Button variant="outline" size="sm" className="flex-1" onClick={pay} disabled={pending}>
               <CheckIcon className="size-4" />
               {o.kind === "loan" ? "Tandai lunas" : "Bayar"}
+            </Button>
+          )}
+          {o.kind === "bill" && canManage && onEditBill && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="flex-1"
+              onClick={() => onEditBill(o)}
+            >
+              <PencilIcon className="size-4" />
+              Edit
             </Button>
           )}
           {canManage && (

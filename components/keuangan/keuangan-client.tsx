@@ -21,6 +21,9 @@ export type Obligation = {
   date: string | null;
   isPaid: boolean;
   accountName?: string | null;
+  /** Bills only — the underlying record ids, for the edit sheet. */
+  accountId?: string | null;
+  categoryId?: string | null;
   frequency?: string;
   endDate?: string | null;
   term?: number | null;

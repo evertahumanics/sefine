@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.evertahumanics.sefine.core.data.Bill
 import com.evertahumanics.sefine.core.ui.component.SefineErrorState
 import com.evertahumanics.sefine.core.ui.theme.SefineShapes
 import com.evertahumanics.sefine.core.ui.theme.SefineTheme
@@ -88,6 +89,7 @@ fun KeuanganScreen(
         when (tab) {
             KeuanganTab.Obligations -> ObligationsSection(
                 occurrences = state.obligations,
+                bills = state.bills,
                 loading = state.loading,
                 busy = state.busy,
                 error = state.error,
@@ -102,8 +104,7 @@ fun KeuanganScreen(
                     }
                 },
                 onCreate = { kind, draft, done ->
-                    when (kind) {
-                        ObligationKind.Bill -> viewModel.createBill(
+                    when (kind) {                        ObligationKind.Bill -> viewModel.createBill(
                             name = draft.name,
                             amount = draft.amount,
                             accountId = draft.accountId.orEmpty(),
@@ -139,6 +140,20 @@ fun KeuanganScreen(
                 accounts = state.accounts,
                 expenseCategories = state.expenseCategories,
                 currency = state.currency,
+                onEditBill = { bill, draft, done ->
+                    viewModel.updateBill(
+                        id = bill.id,
+                        name = draft.name,
+                        amount = draft.amount,
+                        accountId = draft.accountId,
+                        categoryId = draft.categoryId,
+                        frequency = draft.frequency,
+                        nextDueDate = draft.startDate,
+                        endDate = draft.endDate,
+                        orgId = orgId,
+                        onDone = done,
+                    )
+                },
                 onOpenBills = onOpenBills,
             )
 

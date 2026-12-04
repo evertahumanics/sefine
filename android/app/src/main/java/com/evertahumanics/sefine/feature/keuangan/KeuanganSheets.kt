@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.evertahumanics.sefine.core.data.AccountBalance
+import com.evertahumanics.sefine.core.data.Bill
 import com.evertahumanics.sefine.core.data.Category
 import com.evertahumanics.sefine.core.format.Money
 import com.evertahumanics.sefine.core.ui.component.SefineButtonSize
@@ -264,6 +265,130 @@ private fun NumberField(
         placeholder = placeholder,
         keyboardType = KeyboardType.Number,
     )
+}
+
+// ===================== edit bill sheet =====================
+
+/**
+ * Edit a bill's underlying record — one save updates the whole series, since
+ * every projected occurrence on the Keuangan screen derives from this row.
+ * Mirrors the web's `EditBillSheet`.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun EditBillSheet(
+    bill: Bill?,
+    accounts: List<AccountBalance>,
+    categories: List<Category>,
+    currency: String,
+    busy: Boolean,
+    error: String?,
+    onDismiss: () -> Unit,
+    onSubmit: (Bill, ObligationDraft) -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // Reset the draft whenever a different bill is opened.
+    var draft by remember(bill?.id) {
+        mutableStateOf(
+            if (bill == null) {
+                ObligationDraft()
+            } else {
+                ObligationDraft(
+                    name = bill.name,
+                    amount = bill.amount,
+                    accountId = bill.accountId,
+                    categoryId = bill.categoryId,
+                    frequency = bill.frequency,
+                    startDate = bill.nextDueDate,
+                    endDate = bill.endDate,
+                )
+            },
+        )
+    }
+
+    val accountOptions = accounts.map { it.id to it.name }
+    val categoryOptions = categories.map { it.id to it.name }
+    val freqOptions = FREQ_LABELS.entries.map { it.key to it.value }
+
+    val valid = bill != null && draft.name.isNotBlank() &&
+        draft.amount.signum() > 0 && draft.accountId != null
+
+    if (bill == null) return
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("Edit tagihan", style = SefineTheme.text.pageTitle)
+            Text(
+                text = "Perubahan berlaku untuk seluruh tagihan ini — termasuk proyeksi bulan-bulan berikutnya.",
+                style = SefineTheme.text.caption,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            SefineTextField(
+                value = draft.name,
+                onValueChange = { draft = draft.copy(name = it) },
+                label = "Nama",
+                placeholder = "cth. Listrik PLN",
+            )
+            MoneyField(
+                label = "Nominal",
+                value = draft.amount,
+                onChange = { draft = draft.copy(amount = it) },
+                currency = currency,
+            )
+            OptionPicker(
+                label = "Akun pembayaran",
+                value = draft.accountId,
+                options = accountOptions,
+                placeholder = "Pilih akun",
+                onChange = { draft = draft.copy(accountId = it) },
+            )
+            OptionPicker(
+                label = "Kategori (opsional)",
+                value = draft.categoryId,
+                options = categoryOptions,
+                placeholder = "Tanpa kategori",
+                allowNone = true,
+                noneLabel = "Tanpa kategori",
+                onChange = { draft = draft.copy(categoryId = it) },
+            )
+            OptionPicker(
+                label = "Frekuensi",
+                value = draft.frequency,
+                options = freqOptions,
+                placeholder = "Bulanan",
+                onChange = { draft = draft.copy(frequency = it ?: "monthly") },
+            )
+            DateField(
+                label = "Jatuh tempo",
+                value = draft.startDate,
+                onChange = { draft = draft.copy(startDate = it) },
+            )
+            DateField(
+                label = "Berakhir (opsional)",
+                value = draft.endDate,
+                onChange = { draft = draft.copy(endDate = it) },
+            )
+
+            SheetError(error)
+
+            SefineTextButton(
+                text = "Simpan",
+                onClick = { onSubmit(bill, draft) },
+                size = SefineButtonSize.Form,
+                fullWidth = true,
+                enabled = valid && !busy,
+                loading = busy,
+            )
+        }
+    }
 }
 
 // ===================== obligation sheet =====================

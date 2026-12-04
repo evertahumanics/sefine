@@ -641,6 +641,30 @@ class SefineRepository(private val db: SupabaseClient = Supabase.client) {
     suspend fun payBill(id: String) =
         rpcVoid("pay_bill", buildJsonObject { put("p_bill", id) })
 
+    /** `update_bill` edits the source row — the whole projected series follows. */
+    suspend fun updateBill(
+        id: String,
+        name: String,
+        amount: BigDecimal,
+        accountId: String?,
+        categoryId: String?,
+        frequency: String,
+        nextDueDate: LocalDate?,
+        endDate: LocalDate?,
+    ) = rpcVoid(
+        "update_bill",
+        buildJsonObject {
+            put("p_bill", id)
+            put("p_name", name)
+            put("p_amount", amount.toPlainString())
+            put("p_account_id", accountId)
+            put("p_category_id", categoryId)
+            put("p_frequency", frequency)
+            put("p_next_due_date", nextDueDate?.let { Money.toYmd(it) })
+            put("p_end_date", endDate?.let { Money.toYmd(it) })
+        },
+    )
+
     /** `bills` has no soft delete; this is permanent (recorded transactions stay). */
     suspend fun deleteBill(id: String) =
         deleteRow("bills", id, "Tagihan")

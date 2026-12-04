@@ -3,6 +3,7 @@ package com.evertahumanics.sefine.feature.keuangan
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.evertahumanics.sefine.core.data.AccountBalance
+import com.evertahumanics.sefine.core.data.Bill
 import com.evertahumanics.sefine.core.data.Budget
 import com.evertahumanics.sefine.core.data.Category
 import com.evertahumanics.sefine.core.data.SavingsGoal
@@ -68,6 +69,8 @@ class KeuanganViewModel(
         val accounts: List<AccountBalance> = emptyList(),
         val expenseCategories: List<Category> = emptyList(),
         val incomeCategories: List<Category> = emptyList(),
+        /** Raw bill rows — the edit sheet prefills from these (has ids). */
+        val bills: List<Bill> = emptyList(),
     ) {
         val currency: String get() = accounts.firstOrNull()?.currency ?: "IDR"
     }
@@ -85,6 +88,7 @@ class KeuanganViewModel(
                     val monthStart = LocalDate(today.year, today.monthNumber, 1)
                     // Mirrors the web's Promise.all: eight reads, one round trip.
                     val bills = async { repo.loadBills(orgId) }
+                    val rawBills = bills
                     val installments = async { repo.loadInstallments(orgId) }
                     val loans = async { repo.loadLoans(orgId) }
                     val incomes = async { repo.loadRecurringIncomes(orgId) }
@@ -105,6 +109,7 @@ class KeuanganViewModel(
                         goals = goals.await(),
                         accounts = accounts.await(),
                         categories = categories.await(),
+                        bills = rawBills.await(),
                     )
                 }
             }
@@ -120,6 +125,7 @@ class KeuanganViewModel(
                             accounts = loaded.accounts,
                             expenseCategories = loaded.categories.filter { c -> c.type == "expense" },
                             incomeCategories = loaded.categories.filter { c -> c.type == "income" },
+                            bills = loaded.bills,
                         )
                     }
                 }
@@ -171,6 +177,21 @@ class KeuanganViewModel(
     }
 
     fun payBill(id: String, orgId: String) = mutate(orgId) { repo.payBill(id) }
+
+    fun updateBill(
+        id: String,
+        name: String,
+        amount: BigDecimal,
+        accountId: String?,
+        categoryId: String?,
+        frequency: String,
+        nextDueDate: LocalDate?,
+        endDate: LocalDate?,
+        orgId: String,
+        onDone: () -> Unit,
+    ) = mutate(orgId, onDone) {
+        repo.updateBill(id, name, amount, accountId, categoryId, frequency, nextDueDate, endDate)
+    }
 
     fun deleteBill(id: String, orgId: String) = mutate(orgId) { repo.deleteBill(id) }
 
@@ -300,5 +321,6 @@ class KeuanganViewModel(
         val goals: List<SavingsGoal>,
         val accounts: List<AccountBalance>,
         val categories: List<Category>,
+        val bills: List<Bill> = emptyList(),
     )
 }

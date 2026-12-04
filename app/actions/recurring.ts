@@ -62,6 +62,48 @@ export async function payBill(id: string): Promise<Result> {
   return { ok: true };
 }
 
+export async function updateBill(
+  _prev: Result,
+  formData: FormData,
+): Promise<Result> {
+  await requireActiveOrg();
+  const supabase = await createClient();
+
+  const id = String(formData.get("id") ?? "");
+  const name = String(formData.get("name") ?? "").trim();
+  const amount = Number(
+    String(formData.get("amount") ?? "").replace(/\D/g, "") || 0,
+  );
+  const accountId = String(formData.get("account_id") ?? "");
+  const categoryId = formData.get("category_id")
+    ? String(formData.get("category_id"))
+    : null;
+  const frequency = String(formData.get("frequency") ?? "monthly");
+  const nextDueDate = String(formData.get("next_due_date") ?? "").trim() || null;
+  const endDate = String(formData.get("end_date") ?? "").trim() || null;
+
+  if (!id) return { error: "Tagihan tidak ditemukan." };
+  if (!name) return { error: "Nama tagihan wajib diisi." };
+  if (!amount) return { error: "Nominal wajib diisi." };
+
+  const { error } = await supabase.rpc("update_bill", {
+    p_bill: id,
+    p_name: name,
+    p_amount: amount,
+    p_account_id: accountId || null,
+    p_category_id: categoryId,
+    p_frequency: frequency,
+    p_next_due_date: nextDueDate,
+    p_end_date: endDate,
+  });
+  if (error) return { error: friendly(error.message) };
+
+  revalidatePath("/keuangan", "page");
+  revalidatePath("/bills", "page");
+  revalidatePath("/", "page");
+  return { ok: true };
+}
+
 // ---------------------------------------------------------------------------
 // Loans
 // ---------------------------------------------------------------------------

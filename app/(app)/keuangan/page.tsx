@@ -51,7 +51,7 @@ export default async function KeuanganPage() {
       supabase
         .from("bills")
         .select(
-          "id,name,amount,currency,frequency,next_due_date,end_date,is_paid, account:accounts(name)",
+          "id,name,amount,currency,frequency,next_due_date,end_date,is_paid,account_id,category_id, account:accounts(name)",
         )
         .eq("organization_id", orgId)
         .order("next_due_date", { ascending: true }),
@@ -109,11 +109,13 @@ export default async function KeuanganPage() {
   for (const b of (billsRes.data ?? []) as unknown as Array<{
     id: string; name: string; amount: number; currency: string;
     frequency: string; next_due_date: string; end_date: string | null;
-    is_paid: boolean; account: { name: string } | null;
+    is_paid: boolean; account_id: string | null; category_id: string | null;
+    account: { name: string } | null;
   }>) {
     const base = {
       id: b.id, kind: "bill" as const, name: b.name, amount: Number(b.amount),
       currency: b.currency, isPaid: b.is_paid, accountName: b.account?.name ?? null,
+      accountId: b.account_id, categoryId: b.category_id,
       frequency: b.frequency, endDate: b.end_date,
     };
     // Real next occurrence:

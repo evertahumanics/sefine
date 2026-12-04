@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Paid
 import androidx.compose.material.icons.filled.Savings
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.evertahumanics.sefine.core.data.AccountBalance
+import com.evertahumanics.sefine.core.data.Bill
 import com.evertahumanics.sefine.core.data.Category
 import com.evertahumanics.sefine.core.data.SavingsGoal
 import com.evertahumanics.sefine.core.format.Money
@@ -127,6 +129,7 @@ private fun DateTile(date: LocalDate?, isPaid: Boolean, incoming: Boolean) {
 @Composable
 internal fun ObligationsSection(
     occurrences: List<Occurrence>,
+    bills: List<Bill>,
     loading: Boolean,
     busy: Boolean,
     error: String?,
@@ -138,6 +141,7 @@ internal fun ObligationsSection(
     onPayInstallment: (String) -> Unit,
     onDelete: (ObligationKind, String) -> Unit,
     onCreate: (ObligationKind, ObligationDraft, () -> Unit) -> Unit,
+    onEditBill: (Bill, ObligationDraft, () -> Unit) -> Unit,
     onOpenBills: () -> Unit,
 ) {
     val canManage = can(role, Action.LoanManage)
@@ -145,6 +149,7 @@ internal fun ObligationsSection(
     var filter by remember { mutableStateOf<ObligationKind?>(null) }
     var search by remember { mutableStateOf("") }
     var addOpen by remember { mutableStateOf(false) }
+    var editTarget by remember { mutableStateOf<Bill?>(null) }
     var deleteTarget by remember { mutableStateOf<Occurrence?>(null) }
 
     val filtered = occurrences.filter { o ->
@@ -188,11 +193,14 @@ internal fun ObligationsSection(
         busy = busy,
         canPay = canPay,
         canDelete = canManage,
+        canEditBill = canManage,
+        bills = bills,
         groups = groups,
         done = done,
         onPay = onPay,
         onPayInstallment = onPayInstallment,
         onDeleteRequest = { deleteTarget = it },
+        onEditRequest = { editTarget = it },
     )
 
     if (addOpen) {
@@ -205,6 +213,21 @@ internal fun ObligationsSection(
             onDismiss = { addOpen = false },
             onSubmit = { kind, draft ->
                 onCreate(kind, draft) { addOpen = false }
+            },
+        )
+    }
+
+    editTarget?.let { target ->
+        EditBillSheet(
+            bill = target,
+            accounts = accounts,
+            categories = expenseCategories,
+            currency = currency,
+            busy = busy,
+            error = error,
+            onDismiss = { editTarget = null },
+            onSubmit = { bill, draft ->
+                onEditBill(bill, draft) { editTarget = null }
             },
         )
     }
@@ -231,11 +254,14 @@ private fun ObligationsBody(
     busy: Boolean,
     canPay: Boolean,
     canDelete: Boolean,
+    canEditBill: Boolean,
+    bills: List<Bill>,
     groups: List<MonthGroups.MonthGroup<Occurrence>>,
     done: List<Occurrence>,
     onPay: (String) -> Unit,
     onPayInstallment: (String) -> Unit,
     onDeleteRequest: (Occurrence) -> Unit,
+    onEditRequest: (Bill) -> Unit,
 ) {
     if (loading) {
         SefineCard { Text("Memuat…", style = SefineTheme.text.caption) }
@@ -267,6 +293,8 @@ private fun ObligationsBody(
                     busy = busy,
                     canPay = canPay,
                     canDelete = canDelete,
+                    canEditBill = canEditBill && o.kind == ObligationKind.Bill && !o.isProjected,
+                    bill = bills.firstOrNull { it.id == o.id }.takeIf { o.kind == ObligationKind.Bill && !o.isProjected },
                     onPay = {
                         if (o.kind == ObligationKind.Installment) {
                             onPayInstallment(o.id)
@@ -275,6 +303,7 @@ private fun ObligationsBody(
                         }
                     },
                     onDelete = { onDeleteRequest(o) },
+                    onEdit = { bill -> onEditRequest(bill) },
                 )
             }
             SefineCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp)) {
@@ -304,8 +333,11 @@ private fun ObligationsBody(
                     busy = busy,
                     canPay = false,
                     canDelete = canDelete,
+                    canEditBill = false,
+                    bill = null,
                     onPay = {},
                     onDelete = { onDeleteRequest(o) },
+                    onEdit = {},
                 )
             }
         }
@@ -345,8 +377,11 @@ private fun ObligationRow(
     busy: Boolean,
     canPay: Boolean,
     canDelete: Boolean,
+    canEditBill: Boolean,
+    bill: Bill?,
     onPay: () -> Unit,
     onDelete: () -> Unit,
+    onEdit: (Bill) -> Unit,
 ) {
     val o = occurrence
     val amountColor = when {
@@ -401,6 +436,15 @@ private fun ObligationRow(
                             enabled = !busy,
                             tint = MaterialTheme.colorScheme.primary,
                             onClick = onPay,
+                        )
+                    }
+                    if (canEditBill && bill != null) {
+                        ActionButton(
+                            icon = Icons.Filled.Edit,
+                            description = "Edit",
+                            enabled = !busy,
+                            tint = MaterialTheme.colorScheme.primary,
+                            onClick = { onEdit(bill) },
                         )
                     }
                     if (canDelete && !o.isProjected) {
