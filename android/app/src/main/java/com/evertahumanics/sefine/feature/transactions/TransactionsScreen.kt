@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -23,6 +24,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ReceiptLong
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Snackbar
@@ -35,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -135,7 +138,22 @@ fun TransactionsScreen(
                             SefineEmptyState(title = "Tidak ada transaksi yang cocok.")
                         }
                     } else {
+                        val listState = rememberLazyListState()
+                        // Load the next page when the end scrolls into view,
+                        // a few items ahead so the fetch hides behind rendering.
+                        val loadMoreThreshold = monthGroups.sumOf { it.days.size * 3 + 4 }
+                        LaunchedEffect(listState, state.all.size, state.hasMore) {
+                            snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+                                .collect { lastVisible ->
+                                    if (state.hasMore && !state.loadingMore &&
+                                        lastVisible >= loadMoreThreshold - 6
+                                    ) {
+                                        orgId?.let { viewModel.loadMore(it) }
+                                    }
+                                }
+                        }
                         LazyColumn(
+                            state = listState,
                             contentPadding = PaddingValues(
                                 start = 16.dp,
                                 end = 16.dp,
@@ -175,6 +193,21 @@ fun TransactionsScreen(
                                             hideAmounts = false,
                                             currency = sessionViewModel.currency,
                                             onClick = { editing = tx },
+                                        )
+                                    }
+                                }
+                            }
+                            if (state.loadingMore) {
+                                item(key = "loading-more") {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(vertical = 10.dp),
+                                        horizontalArrangement = Arrangement.Center,
+                                    ) {
+                                        CircularProgressIndicator(
+                                            modifier = Modifier.size(18.dp),
+                                            strokeWidth = 2.dp,
                                         )
                                     }
                                 }

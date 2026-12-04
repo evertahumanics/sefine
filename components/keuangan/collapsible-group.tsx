@@ -29,6 +29,7 @@ export function CollapsibleGroup({
   title,
   count,
   noun = "item",
+  paid,
   total,
   defaultOpen,
   storageKey,
@@ -38,7 +39,9 @@ export function CollapsibleGroup({
   title: string;
   count?: number;
   noun?: string;
-  /** Pre-formatted group total, shown in the header after the count. */
+  /** Pre-formatted paid amount — rendered green inside the progress pill. */
+  paid?: string;
+  /** Pre-formatted total amount — rendered muted inside the progress pill. */
   total?: string;
   defaultOpen: boolean;
   storageKey: string;
@@ -79,19 +82,20 @@ export function CollapsibleGroup({
         aria-expanded={effectiveOpen}
         className="flex w-full items-center justify-between rounded-lg px-1 py-1 text-left transition hover:bg-muted/40"
       >
-        <span className="flex items-baseline gap-2">
+        <span className="flex items-center gap-2">
           <span className="text-sm font-semibold">{title}</span>
           {typeof count === "number" && (
             <span className="text-xs text-muted-foreground">
               {count} {noun}
             </span>
           )}
-          {total && (
-            <span className="ml-auto text-xs font-medium tabular-nums text-muted-foreground">
-              {total}
-            </span>
-          )}
         </span>
+        {(paid || total) && (
+          <span className="ml-auto mr-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[0.65rem] font-medium tabular-nums whitespace-nowrap">
+            <span className="text-emerald-500">{paid}</span>
+            <span className="text-muted-foreground"> / {total}</span>
+          </span>
+        )}
         <ChevronDownIcon
           className={cn(
             "size-4 shrink-0 text-muted-foreground transition-transform",

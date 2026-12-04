@@ -4,6 +4,8 @@ import { can } from "@/lib/rbac/permissions";
 import { TransactionsClient } from "@/components/transactions/transactions-client";
 import type { TxRow } from "@/components/transactions/transaction-list";
 
+export const PAGE_SIZE = 200;
+
 export default async function TransactionsPage() {
   const ctx = await requireActiveOrg();
   const active = ctx.memberships.find(
@@ -21,11 +23,11 @@ export default async function TransactionsPage() {
     .in("type", ["income", "expense", "transfer_debit"])
     .order("transaction_date", { ascending: false })
     .order("created_at", { ascending: false })
-    .range(0, 199);
+    .range(0, PAGE_SIZE - 1);
 
   return (
     <TransactionsClient
-      transactions={(data ?? []) as unknown as TxRow[]}
+      initialTransactions={(data ?? []) as unknown as TxRow[]}
       canDelete={can(active.role, "transaction.delete")}
     />
   );

@@ -149,6 +149,14 @@ export function RecurringIncomesSection({
       g.items.reduce((sum, i) => sum + Number(i.amount), 0),
     ]),
   );
+  // Received per month: inactive schedules whose due date falls there.
+  const groupPaid = new Map<string, number>();
+  for (const i of done) {
+    const date = dateOf(i);
+    if (!date) continue;
+    const key = date.slice(0, 7);
+    groupPaid.set(key, (groupPaid.get(key) ?? 0) + Number(i.amount));
+  }
 
   // Paginate future month groups (current/past months + undated always shown).
   const curYm = currentYearMonth();
@@ -188,6 +196,7 @@ export function RecurringIncomesSection({
               noun="pendapatan"
               defaultOpen={defaultGroupOpen(g.key)}
               storageKey={`sefine:pendapatan:group:${g.key}`}
+              paid={formatCurrency(groupPaid.get(g.key) ?? 0, currency)}
               total={formatCurrency(groupTotals.get(g.key) ?? 0, currency)}
             >
               {g.items.map((i) => {

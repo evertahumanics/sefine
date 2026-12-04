@@ -277,13 +277,21 @@ private fun ObligationsBody(
         return
     }
 
+    // Paid per month: settled items ("Selesai") whose due date falls there.
+    val paidByMonth = done
+        .mapNotNull { o -> o.date?.let { Money.yearMonth(it) to o.amount } }
+        .fold(mutableMapOf<String, BigDecimal>()) { acc, (key, amount) ->
+            acc[key] = (acc[key] ?: BigDecimal.ZERO) + amount
+            acc
+        }
+
     groups.forEach { group ->
         val groupTotal = group.items.fold(BigDecimal.ZERO) { acc, o -> acc + o.amount }
+        val paid = paidByMonth[group.key] ?: BigDecimal.ZERO
         SectionHeading(group.label) {
-            Text(
-                text = Money.formatCurrency(groupTotal),
-                style = SefineTheme.text.tinyLabel,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            ProgressStatBadge(
+                paid = Money.formatCurrency(paid),
+                total = Money.formatCurrency(groupTotal),
             )
         }
         SpacedColumn {
@@ -341,6 +349,39 @@ private fun ObligationsBody(
                 )
             }
         }
+    }
+}
+
+/**
+ * Progress pill for month headers: paid amount in income green, then the total
+ * in muted grey — the colour split reads as "done / whole".
+ */
+@Composable
+private fun ProgressStatBadge(paid: String, total: String) {
+    Row(
+        modifier = Modifier
+            .clip(SefineShapes.pill)
+            .background(SefineTheme.colors.income.copy(alpha = 0.10f))
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = paid,
+            style = SefineTheme.text.tinyLabel,
+            fontWeight = FontWeight.SemiBold,
+            color = SefineTheme.colors.income,
+        )
+        Text(
+            text = "/",
+            style = SefineTheme.text.tinyLabel,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Text(
+            text = total,
+            style = SefineTheme.text.tinyLabel,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -638,13 +679,21 @@ private fun IncomesBody(
         return
     }
 
+    // Received per month: inactive schedules whose due date falls there.
+    val paidByMonth = done
+        .mapNotNull { r -> r.date?.let { Money.yearMonth(it) to r.amount } }
+        .fold(mutableMapOf<String, BigDecimal>()) { acc, (key, amount) ->
+            acc[key] = (acc[key] ?: BigDecimal.ZERO) + amount
+            acc
+        }
+
     groups.forEach { group ->
         val groupTotal = group.items.fold(BigDecimal.ZERO) { acc, r -> acc + r.amount }
+        val paid = paidByMonth[group.key] ?: BigDecimal.ZERO
         SectionHeading(group.label) {
-            Text(
-                text = "+" + Money.formatCurrency(groupTotal),
-                style = SefineTheme.text.tinyLabel,
-                color = SefineTheme.colors.income,
+            ProgressStatBadge(
+                paid = Money.formatCurrency(paid),
+                total = Money.formatCurrency(groupTotal),
             )
         }
         SpacedColumn {

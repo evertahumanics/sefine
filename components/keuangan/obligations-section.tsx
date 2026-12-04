@@ -141,6 +141,15 @@ export function ObligationsSection({
       g.items.reduce((sum, o) => sum + Number(o.amount), 0),
     ]),
   );
+  // Paid per month: settled items whose due date falls in that month — the
+  // "Selesai" section has no month grouping, so bucket them here for the
+  // header stats.
+  const groupPaid = new Map<string, number>();
+  for (const o of done) {
+    if (!o.date) continue;
+    const key = o.date.slice(0, 7);
+    groupPaid.set(key, (groupPaid.get(key) ?? 0) + Number(o.amount));
+  }
   // While searching, force every month group open so matches in collapsed
   // future months are actually visible.
   const searching = q.length > 0;
@@ -236,6 +245,7 @@ export function ObligationsSection({
               defaultOpen={defaultGroupOpen(g.key)}
               storageKey={`sefine:kewajiban:group:${g.key}`}
               forceOpen={searching || undefined}
+              paid={formatCurrency(groupPaid.get(g.key) ?? 0, currency)}
               total={formatCurrency(groupTotals.get(g.key) ?? 0, currency)}
             >
               {g.items.map((o) => (

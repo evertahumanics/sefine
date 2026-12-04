@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.evertahumanics.sefine.core.data.AccountBalance
 import com.evertahumanics.sefine.core.data.Category
 import com.evertahumanics.sefine.core.data.SefineRepository
+import com.evertahumanics.sefine.core.data.TRANSACTIONS_PAGE_SIZE
 import com.evertahumanics.sefine.core.data.Transaction
 import java.io.IOException
 import java.math.BigDecimal
@@ -27,6 +28,10 @@ data class TransactionsUiState(
     val categoryFilter: String? = null,
     val saving: Boolean = false,
     val toast: String? = null,
+    /** Older pages are being fetched for infinite scroll. */
+    val loadingMore: Boolean = false,
+    /** False once a page came back short — the list has hit the end. */
+    val hasMore: Boolean = false,
 ) {
     /** Filtering is client-side, exactly like the web. */
     val visible: List<Transaction>
@@ -99,6 +104,7 @@ class TransactionsViewModel(
     val state: StateFlow<TransactionsUiState> = _state.asStateFlow()
 
     private var loadedOrgId: String? = null
+    private var loadingMoreJob: kotlinx.coroutines.Job? = null
 
     /**
      * Called each time the tab comes back into view. The ViewModel outlives the
@@ -133,6 +139,7 @@ class TransactionsViewModel(
                         all = txs,
                         accounts = accounts,
                         categories = categories,
+                        hasMore = txs.size >= TRANSACTIONS_PAGE_SIZE,
                     )
                 }
                 .onFailure { e ->
@@ -141,6 +148,41 @@ class TransactionsViewModel(
                     if (!silent) {
                         _state.value = _state.value.copy(loading = false, error = messageFor(e))
                     }
+                }
+        }
+    }
+
+    /**
+     * Fetches the next older page and appends it. A full page came back, so
+     * `hasMore` stays true and scrolling near the end keeps loading; a short
+     * page ends the scroll. De-duped by id — an edit elsewhere could shift
+     * rows across page boundaries.
+     */
+    fun loadMore(orgId: String) {
+        val current = _state.value
+        if (current.loadingMore || !current.hasMore || current.all.isEmpty()) return
+        loadingMoreJob?.cancel()
+        loadingMoreJob = viewModelScope.launch {
+            _state.value = current.copy(loadingMore = true)
+            runCatching {
+                repo.loadTransactionsPage(orgId, current.all.size, TRANSACTIONS_PAGE_SIZE)
+            }
+                .onSuccess { page ->
+                    _state.value = _state.value.let { s ->
+                        val seen = s.all.mapTo(HashSet()) { it.id }
+                        val fresh = page.filter { it.id !in seen }
+                        s.copy(
+                            all = s.all + fresh,
+                            loadingMore = false,
+                            hasMore = page.size >= TRANSACTIONS_PAGE_SIZE,
+                        )
+                    }
+                }
+                .onFailure { e ->
+                    _state.value = _state.value.copy(
+                        loadingMore = false,
+                        toast = messageFor(e),
+                    )
                 }
         }
     }

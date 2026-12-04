@@ -31,6 +31,9 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
+/** Page size for the paged transaction list (matches the web's 200). */
+const val TRANSACTIONS_PAGE_SIZE = 200
+
 /**
  * All Supabase access goes through here. Query shapes mirror the web app's
  * server components and server actions so the two clients see identical data.
@@ -285,6 +288,14 @@ class SefineRepository(private val db: SupabaseClient = Supabase.client) {
      * (the web does the same) so switching tabs needs no extra round trip.
      */
     suspend fun loadTransactions(orgId: String): List<Transaction> =
+        loadTransactionsPage(orgId, 0, TRANSACTIONS_PAGE_SIZE)
+
+    /** Newest-first paging; mirrors the web's `.range(offset, offset+size-1)`. */
+    suspend fun loadTransactionsPage(
+        orgId: String,
+        offset: Int,
+        limit: Int,
+    ): List<Transaction> =
         db.from("transactions")
             .select(
                 Columns.raw(
@@ -300,6 +311,7 @@ class SefineRepository(private val db: SupabaseClient = Supabase.client) {
                 }
                 order("transaction_date", Order.DESCENDING)
                 order("created_at", Order.DESCENDING)
+                range(offset.toLong(), (offset + limit - 1).toLong())
             }
             .decodeList()
 
