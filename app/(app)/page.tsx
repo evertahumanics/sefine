@@ -42,6 +42,7 @@ export default async function HomePage() {
 
   const now = new Date();
   const monthStart = toYmd(new Date(now.getFullYear(), now.getMonth(), 1));
+  const monthLabel = new Intl.DateTimeFormat("id-ID", { month: "long" }).format(now);
   // First day of the month two back — start of the rolling window for the
   // 6-month analysis (past 3 months incl. current).
   const analysisStart = toYmd(new Date(now.getFullYear(), now.getMonth() - 2, 1));
@@ -166,13 +167,13 @@ export default async function HomePage() {
 
       <div className="grid grid-cols-2 gap-3">
         <StatCard
-          label="Masuk (bulan ini)"
+          label={`Masuk (${monthLabel})`}
           value={formatCompactCurrency(income, currency)}
           tone="income"
           icon={ArrowDownLeftIcon}
         />
         <StatCard
-          label="Keluar (bulan ini)"
+          label={`Keluar (${monthLabel})`}
           value={formatCompactCurrency(expense, currency)}
           tone="expense"
           icon={ArrowUpRightIcon}
@@ -209,7 +210,9 @@ export default async function HomePage() {
       )}
 
       <GlassCard className="p-4">
-        <p className="mb-3 text-sm font-medium">Belanja per kategori</p>
+        <p className="mb-3 text-sm font-medium">
+          Belanja per kategori · <span className="text-muted-foreground">{monthLabel}</span>
+        </p>
         {topSpending.length === 0 ? (
           <p className="py-4 text-center text-xs text-muted-foreground">
             Belum ada pengeluaran bulan ini.

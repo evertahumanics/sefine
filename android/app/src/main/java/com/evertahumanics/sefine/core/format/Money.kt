@@ -95,6 +95,9 @@ object Money {
     /** `Okt` — used by the 6-month analysis chart labels. */
     fun shortMonth(date: LocalDate): String = SHORT_MONTHS[date.monthNumber - 1]
 
+    /** `Juli` — the bare month name, for dashboard stat labels. */
+    fun longMonth(date: LocalDate): String = LONG_MONTHS[date.monthNumber - 1]
+
     /** `Juli 2026` — the Keuangan month-group headers. */
     fun monthYear(date: LocalDate): String =
         "${LONG_MONTHS[date.monthNumber - 1]} ${date.year}"

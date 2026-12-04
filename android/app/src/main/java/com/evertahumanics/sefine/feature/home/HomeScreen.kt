@@ -152,15 +152,18 @@ private fun DashboardContent(
 
         // ---- Masuk / Keluar bulan ini ----
         item {
+            val monthLabel = Money.longMonth(
+                Clock.System.todayIn(TimeZone.currentSystemDefault()),
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatCard(
-                    label = "Masuk (bulan ini)",
+                    label = "Masuk ($monthLabel)",
                     value = masked(hide, Money.formatCompactCurrency(data.monthIncome, data.currency)),
                     tone = StatTone.Income,
                     modifier = Modifier.weight(1f),
                 )
                 StatCard(
-                    label = "Keluar (bulan ini)",
+                    label = "Keluar ($monthLabel)",
                     value = masked(hide, Money.formatCompactCurrency(data.monthExpense, data.currency)),
                     tone = StatTone.Expense,
                     modifier = Modifier.weight(1f),
@@ -249,9 +252,19 @@ private fun DashboardContent(
 
         // ---- Belanja per kategori ----
         item {
+            val monthLabel = Money.longMonth(
+                Clock.System.todayIn(TimeZone.currentSystemDefault()),
+            )
             SefineCard {
                 Column {
-                    Text("Belanja per kategori", style = SefineTheme.text.sectionTitle)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Belanja per kategori", style = SefineTheme.text.sectionTitle)
+                        Text(
+                            text = monthLabel,
+                            style = SefineTheme.text.sectionTitle,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                     Spacer(Modifier.height(12.dp))
                     if (data.topSpending.isEmpty()) {
                         Text(
