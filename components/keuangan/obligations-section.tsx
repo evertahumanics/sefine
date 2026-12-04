@@ -446,13 +446,12 @@ function ObligationCard({
           )}
           {o.kind === "bill" && canManage && onEditBill && (
             <Button
-              variant="outline"
-              size="sm"
-              className="flex-1"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Edit"
               onClick={() => onEditBill(o)}
             >
               <PencilIcon className="size-4" />
-              Edit
             </Button>
           )}
           {canManage && (
